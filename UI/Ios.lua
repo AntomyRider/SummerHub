@@ -1118,17 +1118,16 @@ function manualUI:createWindow(props)
 	brandBottomBorder.BorderSizePixel = 0
 	brandBottomBorder.Parent = brandHeader
 
+	local brandLogoSize = math.clamp(tonumber(p.iconsize) or 48, 24, 56)
+
 	local brandLogoFrame = Instance.new("Frame")
 	brandLogoFrame.Name = "BrandLogo"
-	brandLogoFrame.Size = UDim2.fromOffset(36, 36)
-	brandLogoFrame.Position = UDim2.new(0, 12, 0.5, -18)
-	brandLogoFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+	brandLogoFrame.Size = UDim2.fromOffset(brandLogoSize, brandLogoSize)
+	brandLogoFrame.Position = UDim2.new(0, 10, 0.5, -math.floor(brandLogoSize / 2))
+	brandLogoFrame.BackgroundTransparency = 1
 	brandLogoFrame.BorderSizePixel = 0
-	brandLogoFrame.ClipsDescendants = true
+	brandLogoFrame.ClipsDescendants = false
 	brandLogoFrame.Parent = brandHeader
-	createCorner(brandLogoFrame, 10)
-	local brandLogoStroke = createStroke(brandLogoFrame, Color3.fromRGB(64, 68, 86), 1)
-	brandLogoStroke.Transparency = 0.35
 
 	local brandIconImg = Instance.new("ImageLabel")
 	brandIconImg.Name = "BrandIcon"
@@ -1137,7 +1136,6 @@ function manualUI:createWindow(props)
 	brandIconImg.BorderSizePixel = 0
 	brandIconImg.ScaleType = Enum.ScaleType.Fit
 	brandIconImg.Parent = brandLogoFrame
-	local brandIconCorner = createCorner(brandIconImg, 10)
 
 	local brandIconTxt = Instance.new("TextLabel")
 	brandIconTxt.Name = "BrandIconText"
@@ -1145,15 +1143,15 @@ function manualUI:createWindow(props)
 	brandIconTxt.BackgroundTransparency = 1
 	brandIconTxt.Text = ""
 	brandIconTxt.TextColor3 = Color3.fromRGB(255, 255, 255)
-	brandIconTxt.TextSize = 18
+	brandIconTxt.TextSize = 22
 	brandIconTxt.FontFace = fonts.semiBold
 	brandIconTxt.Visible = false
 	brandIconTxt.Parent = brandLogoFrame
 
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Title"
-	titleLabel.Size = UDim2.new(1, -64, 0, 18)
-	titleLabel.Position = UDim2.fromOffset(56, 13)
+	titleLabel.Size = UDim2.new(1, -(10 + brandLogoSize + 18), 0, 18)
+	titleLabel.Position = UDim2.fromOffset(10 + brandLogoSize + 8, 13)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Text = windowTitle
 	titleLabel.TextColor3 = theme.text
@@ -1168,8 +1166,8 @@ function manualUI:createWindow(props)
 
 	local subLabel = Instance.new("TextButton")
 	subLabel.Name = "SubLabel"
-	subLabel.Size = UDim2.new(1, -64, 0, 14)
-	subLabel.Position = UDim2.fromOffset(56, 33)
+	subLabel.Size = UDim2.new(1, -(10 + brandLogoSize + 18), 0, 14)
+	subLabel.Position = UDim2.fromOffset(10 + brandLogoSize + 8, 33)
 	subLabel.BackgroundTransparency = 1
 	subLabel.AutoButtonColor = false
 	subLabel.Text = initSubText
@@ -1183,8 +1181,8 @@ function manualUI:createWindow(props)
 	local function updateBrandLayout()
 		local hasIcon = brandLogoFrame.Visible
 		local hasSub = subLabel.Text ~= ""
-		local textX = hasIcon and 56 or 14
-		local widthOff = hasIcon and -64 or -24
+		local textX = hasIcon and (10 + brandLogoSize + 8) or 14
+		local widthOff = hasIcon and -(10 + brandLogoSize + 18) or -24
 		titleLabel.Size = UDim2.new(1, widthOff, 0, 18)
 		titleLabel.Position = UDim2.fromOffset(textX, hasSub and 13 or 21)
 		subLabel.Size = UDim2.new(1, widthOff, 0, 14)
@@ -1200,7 +1198,8 @@ function manualUI:createWindow(props)
 		end
 
 		brandLogoFrame.Visible = true
-		local customBg = typeof(iconColorProp) == "Color3" and iconColorProp or nil
+		brandLogoFrame.BackgroundTransparency = 1
+		local customTint = typeof(iconColorProp) == "Color3" and iconColorProp or nil
 
 		local function setFullBleedImage(imgStr, rectOffset, rectSize)
 			brandIconTxt.Visible = false
@@ -1212,8 +1211,6 @@ function manualUI:createWindow(props)
 			brandIconImg.ImageRectOffset = rectOffset or Vector2.zero
 			brandIconImg.ImageRectSize = rectSize or Vector2.zero
 			brandIconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
-			brandIconCorner.CornerRadius = UDim.new(0, 10)
-			brandLogoFrame.BackgroundColor3 = customBg or Color3.fromRGB(24, 26, 34)
 		end
 
 		if iconProp == nil then
@@ -1248,22 +1245,21 @@ function manualUI:createWindow(props)
 
 		local iconData = resolveIconData(iconProp)
 		if iconData then
+			local lucidePx = math.floor(brandLogoSize * 0.65)
 			brandIconTxt.Visible = false
 			brandIconImg.Visible = true
 			brandIconImg.AnchorPoint = Vector2.new(0.5, 0.5)
 			brandIconImg.Position = UDim2.fromScale(0.5, 0.5)
-			brandIconImg.Size = UDim2.fromOffset(20, 20)
+			brandIconImg.Size = UDim2.fromOffset(lucidePx, lucidePx)
 			brandIconImg.Image = iconData.image
 			brandIconImg.ImageRectOffset = iconData.imageRectOffset or Vector2.zero
 			brandIconImg.ImageRectSize = iconData.imageRectSize or Vector2.zero
-			brandIconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
-			brandIconCorner.CornerRadius = UDim.new(0, 0)
-			brandLogoFrame.BackgroundColor3 = resolveIconColor(iconProp, customBg, theme.accent)
+			brandIconImg.ImageColor3 = resolveIconColor(iconProp, customTint, theme.accent)
 		else
 			brandIconImg.Visible = false
 			brandIconTxt.Visible = true
 			brandIconTxt.Text = tostring(iconProp)
-			brandLogoFrame.BackgroundColor3 = customBg or theme.accent
+			brandIconTxt.TextColor3 = customTint or theme.accent
 		end
 		updateBrandLayout()
 	end
