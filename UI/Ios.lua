@@ -2,6 +2,7 @@ local players = game:GetService("Players")
 local tweenService = game:GetService("TweenService")
 local userInputService = game:GetService("UserInputService")
 local httpService = game:GetService("HttpService")
+local runService = game:GetService("RunService")
 local coreGui = game:GetService("CoreGui")
 
 local localPlayer = players.LocalPlayer
@@ -126,6 +127,7 @@ end
 local function loadFonts()
 	local fallbackSans = "rbxasset://fonts/families/GothamSSm.json"
 	local fallbackMono = "rbxasset://fonts/families/RobotoMono.json"
+	local fallbackSignature = "rbxasset://fonts/families/Pacifico.json"
 
 	local geistFamily = ensureFontFamily("ManualUI_Geist.json", "Geist", {
 		{
@@ -157,14 +159,25 @@ local function loadFonts()
 		},
 	})
 
+	local noricanFamily = ensureFontFamily("ManualUI_Norican.json", "Norican", {
+		{
+			name = "Regular",
+			weight = 400,
+			file = "Norican-Regular.ttf",
+			url = "https://raw.githubusercontent.com/google/fonts/main/ofl/norican/Norican-Regular.ttf",
+		},
+	})
+
 	local sansId = geistFamily or fallbackSans
 	local monoId = geistMonoFamily or fallbackMono
+	local signatureId = noricanFamily or fallbackSignature
 
 	return {
 		regular = Font.new(sansId, Enum.FontWeight.Regular, Enum.FontStyle.Normal),
 		medium = Font.new(sansId, Enum.FontWeight.Medium, Enum.FontStyle.Normal),
 		semiBold = Font.new(sansId, Enum.FontWeight.SemiBold, Enum.FontStyle.Normal),
 		mono = Font.new(monoId, Enum.FontWeight.Medium, Enum.FontStyle.Normal),
+		signature = Font.new(signatureId, Enum.FontWeight.Regular, Enum.FontStyle.Normal),
 	}
 end
 
@@ -910,6 +923,11 @@ function manualUI:createWindow(props)
 
 	local destroyed = false
 	local visible = true
+	local enableIntro = (p.intro ~= false)
+	local introText = tostring(p.introtext or windowTitle)
+	local introDuration = math.clamp(tonumber(p.introduration) or 1.35, 0.4, 5)
+	local introActive = false
+	local cancelIntro = nil
 
 	-- ScreenGui
 	local screenGui = Instance.new("ScreenGui")
@@ -930,9 +948,14 @@ function manualUI:createWindow(props)
 	main.BackgroundColor3 = theme.mainBg
 	main.BorderSizePixel = 0
 	main.ClipsDescendants = true
+	main.Visible = not enableIntro
 	main.Parent = screenGui
 	createCorner(main, 14)
 	createStroke(main, theme.windowBorder, 1)
+
+	local mainScale = Instance.new("UIScale")
+	mainScale.Scale = 1
+	mainScale.Parent = main
 
 	-- Restore Pill (shown when minimized)
 	local restorePill = Instance.new("TextButton")
@@ -1542,10 +1565,278 @@ function manualUI:createWindow(props)
 		main = main,
 	}
 
+	local function playWindowPopIn()
+		if destroyed then
+			return
+		end
+		main.Visible = true
+		restorePill.Visible = false
+		mainScale.Scale = 0.93
+		main.Position = UDim2.new(0.5, 0, 0.5, 14)
+		local popInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tweenService:Create(mainScale, popInfo, { Scale = 1 }):Play()
+		tweenService:Create(main, popInfo, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	end
+
+	local function playSignatureIntro()
+		if destroyed or not enableIntro then
+			return
+		end
+		introActive = true
+		main.Visible = false
+		restorePill.Visible = false
+
+		local introCard = Instance.new("Frame")
+		introCard.Name = "SignatureIntro"
+		introCard.AutomaticSize = Enum.AutomaticSize.X
+		introCard.Size = UDim2.fromOffset(0, 148)
+		introCard.AnchorPoint = Vector2.new(0.5, 0.5)
+		introCard.Position = UDim2.fromScale(0.5, 0.5)
+		introCard.BackgroundColor3 = theme.mainBg
+		introCard.BackgroundTransparency = 1
+		introCard.BorderSizePixel = 0
+		introCard.ZIndex = 50
+		introCard.Parent = screenGui
+		createCorner(introCard, 18)
+
+		local introConstraint = Instance.new("UISizeConstraint")
+		introConstraint.MinSize = Vector2.new(360, 148)
+		introConstraint.Parent = introCard
+
+		local introStroke = createStroke(introCard, theme.windowBorder, 1)
+		introStroke.Transparency = 1
+
+		local introScale = Instance.new("UIScale")
+		introScale.Scale = 0.94
+		introScale.Parent = introCard
+
+		local introPad = Instance.new("UIPadding")
+		introPad.PaddingLeft = UDim.new(0, 42)
+		introPad.PaddingRight = UDim.new(0, 42)
+		introPad.Parent = introCard
+
+		local sigWrap = Instance.new("Frame")
+		sigWrap.Name = "SigWrap"
+		sigWrap.AutomaticSize = Enum.AutomaticSize.X
+		sigWrap.Size = UDim2.fromOffset(0, 80)
+		sigWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+		sigWrap.Position = UDim2.new(0.5, 0, 0.5, -6)
+		sigWrap.BackgroundTransparency = 1
+		sigWrap.ZIndex = 51
+		sigWrap.Parent = introCard
+
+		local sigWrapPad = Instance.new("UIPadding")
+		sigWrapPad.PaddingLeft = UDim.new(0, 12)
+		sigWrapPad.PaddingRight = UDim.new(0, 12)
+		sigWrapPad.Parent = sigWrap
+
+		local revealSeq = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.44, 0),
+			NumberSequenceKeypoint.new(0.56, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+
+		local sigLbl = Instance.new("TextLabel")
+		sigLbl.Name = "Signature"
+		sigLbl.AutomaticSize = Enum.AutomaticSize.X
+		sigLbl.Size = UDim2.fromOffset(0, 80)
+		sigLbl.BackgroundTransparency = 1
+		sigLbl.Text = introText
+		sigLbl.FontFace = fonts.signature
+		sigLbl.TextSize = 54
+		sigLbl.TextColor3 = Color3.fromRGB(246, 248, 255)
+		sigLbl.TextXAlignment = Enum.TextXAlignment.Center
+		sigLbl.TextYAlignment = Enum.TextYAlignment.Center
+		sigLbl.ZIndex = 53
+		sigLbl.Parent = sigWrap
+
+		local inkGrad = Instance.new("UIGradient")
+		inkGrad.Transparency = revealSeq
+		inkGrad.Offset = Vector2.new(-0.58, 0)
+		inkGrad.Parent = sigLbl
+
+		local glowLbl = Instance.new("TextLabel")
+		glowLbl.Name = "SignatureGlow"
+		glowLbl.Size = UDim2.fromScale(1, 1)
+		glowLbl.Position = UDim2.fromOffset(0, 2)
+		glowLbl.BackgroundTransparency = 1
+		glowLbl.Text = introText
+		glowLbl.FontFace = fonts.signature
+		glowLbl.TextSize = 54
+		glowLbl.TextColor3 = theme.accent
+		glowLbl.TextTransparency = 0.65
+		glowLbl.TextXAlignment = Enum.TextXAlignment.Center
+		glowLbl.TextYAlignment = Enum.TextYAlignment.Center
+		glowLbl.ZIndex = 52
+		glowLbl.Parent = sigLbl
+
+		local glowGrad = Instance.new("UIGradient")
+		glowGrad.Transparency = revealSeq
+		glowGrad.Offset = Vector2.new(-0.58, 0)
+		glowGrad.Parent = glowLbl
+
+		local penNib = Instance.new("Frame")
+		penNib.Name = "PenNib"
+		penNib.Size = UDim2.fromOffset(6, 6)
+		penNib.AnchorPoint = Vector2.new(0.5, 0.5)
+		penNib.Position = UDim2.new(0, 0, 0.56, 0)
+		penNib.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		penNib.BackgroundTransparency = 0
+		penNib.BorderSizePixel = 0
+		penNib.Visible = false
+		penNib.ZIndex = 55
+		penNib.Parent = sigLbl
+		createCorner(penNib, 999)
+		local nibStroke = createStroke(penNib, theme.accent, 2)
+		nibStroke.Transparency = 0.35
+
+		local underline = Instance.new("Frame")
+		underline.Name = "Underline"
+		underline.Size = UDim2.new(0, 0, 0, 2)
+		underline.AnchorPoint = Vector2.new(0.5, 0.5)
+		underline.Position = UDim2.new(0.5, 0, 0.5, 40)
+		underline.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		underline.BackgroundTransparency = 0
+		underline.BorderSizePixel = 0
+		underline.ZIndex = 52
+		underline.Parent = introCard
+		createCorner(underline, 999)
+
+		local lineGrad = Instance.new("UIGradient")
+		lineGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, theme.accent),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(246, 248, 255)),
+			ColorSequenceKeypoint.new(1, theme.accent),
+		})
+		lineGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.85),
+			NumberSequenceKeypoint.new(0.2, 0),
+			NumberSequenceKeypoint.new(0.8, 0),
+			NumberSequenceKeypoint.new(1, 0.85),
+		})
+		lineGrad.Parent = underline
+
+		local introCancelled = false
+		local hbConn = nil
+
+		cancelIntro = function()
+			if introCancelled then
+				return
+			end
+			introCancelled = true
+			introActive = false
+			if hbConn then
+				hbConn:Disconnect()
+				hbConn = nil
+			end
+			if introCard and introCard.Parent then
+				introCard:Destroy()
+			end
+		end
+
+		task.spawn(function()
+			local inInfo = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			tweenService:Create(introScale, inInfo, { Scale = 1 }):Play()
+			tweenService:Create(introCard, inInfo, { BackgroundTransparency = 0.04 }):Play()
+			tweenService:Create(introStroke, inInfo, { Transparency = 0.25 }):Play()
+			task.wait(0.16)
+			if introCancelled or destroyed then
+				return
+			end
+
+			penNib.Visible = true
+			local startClock = os.clock()
+			local doneDraw = false
+
+			hbConn = runService.Heartbeat:Connect(function()
+				if introCancelled or destroyed then
+					if hbConn then
+						hbConn:Disconnect()
+						hbConn = nil
+					end
+					return
+				end
+
+				local alpha = math.clamp((os.clock() - startClock) / introDuration, 0, 1)
+				local eased = -(math.cos(math.pi * alpha) - 1) / 2
+				local offsetX = -0.58 + (1.16 * eased)
+
+				inkGrad.Offset = Vector2.new(offsetX, 0)
+				glowGrad.Offset = Vector2.new(offsetX, 0)
+
+				local nibX = math.clamp(offsetX + 0.5, 0, 1)
+				local nibWave = math.sin(eased * math.pi * 6) * 4
+				penNib.Position = UDim2.new(nibX, 0, 0.56, nibWave)
+				if alpha > 0.85 then
+					local fade = math.clamp((alpha - 0.85) / 0.15, 0, 1)
+					penNib.BackgroundTransparency = fade
+					nibStroke.Transparency = 0.35 + (0.65 * fade)
+				end
+
+				if alpha >= 1 then
+					doneDraw = true
+					if hbConn then
+						hbConn:Disconnect()
+						hbConn = nil
+					end
+				end
+			end)
+
+			while not doneDraw and not introCancelled and not destroyed do
+				task.wait(0.03)
+			end
+			if introCancelled or destroyed then
+				return
+			end
+
+			penNib.Visible = false
+			tweenService:Create(
+				underline,
+				TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+				{ Size = UDim2.new(0.78, 0, 0, 2) }
+			):Play()
+			task.wait(0.25)
+			if introCancelled or destroyed then
+				return
+			end
+
+			local outInfo = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			tweenService:Create(introScale, outInfo, { Scale = 1.04 }):Play()
+			tweenService:Create(introCard, outInfo, { BackgroundTransparency = 1 }):Play()
+			tweenService:Create(introStroke, outInfo, { Transparency = 1 }):Play()
+			tweenService:Create(sigLbl, outInfo, { TextTransparency = 1 }):Play()
+			tweenService:Create(glowLbl, outInfo, { TextTransparency = 1 }):Play()
+			tweenService:Create(underline, outInfo, { BackgroundTransparency = 1 }):Play()
+			task.wait(0.28)
+			if introCancelled or destroyed then
+				return
+			end
+
+			if introCard and introCard.Parent then
+				introCard:Destroy()
+			end
+			introActive = false
+			if visible and not destroyed then
+				playWindowPopIn()
+			end
+		end)
+	end
+
 	local function updateVisible(state)
 		visible = state == true
-		main.Visible = visible
-		restorePill.Visible = not visible
+		if introActive and type(cancelIntro) == "function" then
+			cancelIntro()
+		end
+		if visible then
+			main.Visible = true
+			restorePill.Visible = false
+			mainScale.Scale = 0.95
+			tweenObj(mainScale, 0.18, { Scale = 1 })
+		else
+			main.Visible = false
+			restorePill.Visible = true
+		end
 	end
 
 	function window:setVisible(state)
@@ -1916,6 +2207,9 @@ function manualUI:createWindow(props)
 			return
 		end
 		destroyed = true
+		if type(cancelIntro) == "function" then
+			cancelIntro()
+		end
 		for _, conn in ipairs(connections) do
 			pcall(function()
 				conn:Disconnect()
@@ -4124,6 +4418,12 @@ function manualUI:createWindow(props)
 		end
 
 		return tab
+	end
+
+	if enableIntro then
+		playSignatureIntro()
+	else
+		playWindowPopIn()
 	end
 
 	return window
