@@ -19,7 +19,7 @@ config.load()
 local movement = import("movement.lua")(services)
 local home = import("home.lua")(services, config, movement)
 local utils = import("utils.lua")(services, config)
-local ui = import("ui.lua")(services, config, home, utils)
+local ui = import("ui.lua")(services, config, home, utils, movement)
 
 config.runAutoStart({
 	autoHatch = home.startHatchLoop,

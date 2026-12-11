@@ -239,6 +239,7 @@ return function(services, config, movement)
 	function Home.training()
 		local myPlot = movement.getMyPlot()
 		if myPlot then
+			services.setTask("Training", "Running on treadmill")
 			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot)
 		end
 		return false
@@ -276,6 +277,7 @@ return function(services, config, movement)
 			end
 		elseif not config.get("autoStealEgg", false) then
 			movement.stopMove()
+			services.setTask("Idle", "")
 		end
 	end
 
@@ -322,6 +324,8 @@ return function(services, config, movement)
 		if placedCount >= maxPlaced or #unplaced == 0 then
 			return 0
 		end
+
+		services.setTask("Placing Eggs", string.format("%d/%d placed", placedCount, maxPlaced))
 
 		local function cancelled()
 			if not config.get("autoPlacement", false) then
@@ -475,6 +479,7 @@ return function(services, config, movement)
 			if type(rec) == "table" and rec.Placement ~= nil then
 				local okReady, isReady = pcall(eggState.IsReadyToHatch, uid)
 				if okReady and isReady then
+					services.setTask("Hatching Eggs", "Hatching ready eggs")
 					local okBegin, began = pcall(eggState.BeginHatch, uid)
 					if okBegin and began then
 						pcall(eggState.FinishHatch, uid)
@@ -526,6 +531,7 @@ return function(services, config, movement)
 		local startArea = movement.getStartArea()
 
 		if movement.isCarryingEgg() then
+			services.setTask("Delivering Egg", "Returning to safe zone")
 			if startArea then
 				movement.moveToAndWait(startArea, 6, true, function()
 					return cancelled() or not movement.isCarryingEgg()
@@ -544,6 +550,11 @@ return function(services, config, movement)
 		if not target then
 			return false
 		end
+
+		services.setTask(
+			"Stealing " .. tostring(target.rarity) .. " Egg",
+			string.format("%s (%.1f kg) • %s", tostring(target.name), target.weight or 0, tostring(target.area))
+		)
 
 		Home.exitTraining()
 		if cancelled() then
@@ -589,6 +600,7 @@ return function(services, config, movement)
 		end
 
 		if startArea then
+			services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
 			movement.moveToAndWait(startArea, 6, true, function()
 				return cancelled() or not movement.isCarryingEgg()
 			end, 30)
@@ -611,6 +623,7 @@ return function(services, config, movement)
 	function Home.stopStealLoop()
 		stealRunId += 1
 		movement.stopMove()
+		services.setTask("Idle", "")
 	end
 
 	function Home.startStealLoop()
@@ -640,6 +653,8 @@ return function(services, config, movement)
 					if not didSteal then
 						if config.get("autoTraining", false) then
 							Home.training()
+						else
+							services.setTask("Waiting for Eggs", "No eligible egg available")
 						end
 						task.wait(1)
 					else

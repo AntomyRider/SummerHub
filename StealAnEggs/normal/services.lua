@@ -48,6 +48,8 @@ local Services = {
 
 	State = {
 		onTreadmill = false,
+		currentTask = "Idle",
+		taskDetail = "",
 	},
 
 	Constants = {
@@ -90,6 +92,32 @@ function Services.parseNumber(str)
 		return 0
 	end
 	return (tonumber(num) or 0) * (Services.Constants.SUFFIX[suf:upper()] or 1)
+end
+
+function Services.setTask(taskName, detail)
+	Services.State.currentTask = tostring(taskName or "Idle")
+	Services.State.taskDetail = tostring(detail or "")
+end
+
+function Services.formatNumber(n)
+	if type(n) ~= "number" then
+		return "0"
+	end
+	local abs = math.abs(n)
+	local tiers = {
+		{ 1e15, "Q" },
+		{ 1e12, "T" },
+		{ 1e9, "B" },
+		{ 1e6, "M" },
+		{ 1e3, "K" },
+	}
+	for _, tier in ipairs(tiers) do
+		if abs >= tier[1] then
+			local formatted = string.format("%.2f", n / tier[1]):gsub("%.?0+$", "")
+			return formatted .. tier[2]
+		end
+	end
+	return tostring(math.floor(n))
 end
 
 return Services
