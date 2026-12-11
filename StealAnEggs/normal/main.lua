@@ -1,0 +1,45 @@
+local USE_LOCAL = false
+local LOCAL_DIR = "StealAnEggs/normal/"
+local REMOTE_BASE = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/StealAnEggs/normal/"
+
+local function import(fileName)
+	local src
+	if USE_LOCAL and type(isfile) == "function" and type(readfile) == "function" and isfile(LOCAL_DIR .. fileName) then
+		src = readfile(LOCAL_DIR .. fileName)
+	else
+		src = game:HttpGet(REMOTE_BASE .. fileName, true)
+	end
+	return assert(loadstring(src, fileName))()
+end
+
+local services = import("services.lua")
+local config = import("config.lua")(services)
+config.load()
+
+local movement = import("movement.lua")(services)
+local home = import("home.lua")(services, config, movement)
+local utils = import("utils.lua")(services, config)
+local ui = import("ui.lua")(services, config, home, utils)
+
+config.runAutoStart({
+	autoHatch = home.startHatchLoop,
+	autoPlacement = home.startPlacementLoop,
+	autoStealEgg = home.startStealLoop,
+	autoSell = utils.startSellLoop,
+	autoUpgradeHome = utils.startUpgradeHomeLoop,
+	autoUpgradeTreadmill = utils.startUpgradeTreadmillLoop,
+	autoTraining = function()
+		if not config.get("autoStealEgg", false) then
+			home.training()
+		end
+	end,
+})
+
+return {
+	services = services,
+	config = config,
+	movement = movement,
+	home = home,
+	utils = utils,
+	ui = ui,
+}

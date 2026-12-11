@@ -1,0 +1,666 @@
+return function(services, config, movement)
+	local player = services.Player
+	local stealRemote = services.Remotes.steal
+	local exitTreadmillRemote = services.Remotes.exitTreadmill
+
+	local eggState = services.Modules.eggState
+	local assets = services.Modules.assets
+	local areasData = services.Modules.areasData
+	local guardsData = services.Modules.guardsData
+	local eggRecords = services.Modules.eggRecords
+	local gameplayBalance = services.Modules.gameplayBalance
+	local placedEggRenderer = services.Modules.placedEggRenderer
+
+	local stealRunId = 0
+	local placementRunId = 0
+	local hatchRunId = 0
+	local biomeKgRangeCache = {}
+
+	local Home = {}
+
+	function Home.getAreaMinSpeed(areaId)
+		local cfg = areasData.Directory[areaId]
+		local guardCfg = cfg and cfg.GuardId and guardsData.Directory[cfg.GuardId] or nil
+		local guardWalkSpeed = guardCfg and guardCfg.WalkSpeed or nil
+
+		local guardAreas = workspace:FindFirstChild("World")
+			and workspace.World:FindFirstChild("Areas")
+			and workspace.World.Areas:FindFirstChild("GuardAreas")
+		local areaModel = guardAreas and guardAreas:FindFirstChild(areaId)
+		local sign = areaModel and areaModel:FindFirstChild("RequiredSpeedSign")
+
+		local speedText = nil
+		if sign then
+			for _, d in ipairs(sign:GetDescendants()) do
+				if d:IsA("TextLabel") and d.Name == "Speed" and d.Text ~= "" then
+					speedText = d.Text
+					break
+				end
+			end
+		end
+
+		local escapeAttr = areaModel and areaModel:GetAttribute("GuardEscapeSpeeds")
+		local escapeWalkSpeed = (typeof(escapeAttr) == "Vector2" and escapeAttr.Y) or guardWalkSpeed
+		return {
+			minSpeed = speedText and services.parseNumber(speedText) or 0,
+			minSpeedText = speedText,
+			guardSpeed = guardWalkSpeed,
+			escapeSpeed = escapeWalkSpeed,
+		}
+	end
+
+	function Home.getWeightEggs(target)
+		local function calcKg(category, scale)
+			if type(category) ~= "string" or type(scale) ~= "number" then
+				return 0
+			end
+			local ok, kg = pcall(eggRecords.WeightKgForScale, category, scale)
+			return ok and kg or 0
+		end
+		if type(target) == "string" then
+			local rec = eggState.ReadFieldEgg(target)
+			return rec and calcKg(rec.AssetCategory, rec.AssetScale) or 0
+		end
+		if type(target) == "table" then
+			local category = target.AssetCategory or target.name
+			local scale = target.AssetScale or target.scale
+			if (not category or not scale) and (target.Uid or target.eggId) then
+				local rec = eggState.ReadFieldEgg(target.Uid or target.eggId)
+				if rec then
+					category = rec.AssetCategory
+					scale = rec.AssetScale
+				end
+			end
+			return calcKg(category, scale)
+		end
+		local snapshot = eggState.ReadFieldEggs()
+		local result = {}
+		for _, egg in ipairs(snapshot.Records) do
+			table.insert(result, {
+				eggId = egg.Uid,
+				area = egg.AreaId,
+				name = egg.AssetCategory,
+				scale = egg.AssetScale,
+				weight = calcKg(egg.AssetCategory, egg.AssetScale),
+			})
+		end
+
+		table.sort(result, function(a, b)
+			return a.weight > b.weight
+		end)
+
+		return result
+	end
+
+	function Home.getEggs()
+		local snapshot = eggState.ReadFieldEggs()
+		local result = {}
+		for _, egg in ipairs(snapshot.Records) do
+			local meta = assets.Directory[egg.AssetCategory]
+			local rarity = meta and meta.Rarity and meta.Rarity.DisplayName or "Unknown"
+			local rank = meta and meta.Rarity and meta.Rarity.Rank or 0
+			table.insert(result, {
+				area = egg.AreaId,
+				name = egg.AssetCategory,
+				rarity = rarity,
+				rank = rank,
+				scale = egg.AssetScale,
+				weight = Home.getWeightEggs(egg),
+				position = egg.BottomCFrame.Position,
+				eggId = egg.Uid,
+			})
+		end
+		return result
+	end
+
+	function Home.getAreas()
+		local guardAreas = workspace:FindFirstChild("World")
+			and workspace.World:FindFirstChild("Areas")
+			and workspace.World.Areas:FindFirstChild("GuardAreas")
+		local list = {}
+		for id, cfg in pairs(areasData.Directory) do
+			local ok, order = pcall(areasData.GetProgressionOrder, cfg)
+			local model = guardAreas and guardAreas:FindFirstChild(id) or nil
+
+			table.insert(list, {
+				id = id,
+				name = cfg.DisplayName or id,
+				order = (ok and order) or 999,
+				config = cfg,
+				model = model,
+				bounds = model and model:FindFirstChild("Bounds") or nil,
+				exitPoint = model and model:FindFirstChild("ClosestExitPoint") or nil,
+			})
+		end
+		table.sort(list, function(a, b)
+			return a.order < b.order
+		end)
+		return list
+	end
+
+	function Home.getBiomeEggKgRange(areaId)
+		if biomeKgRangeCache[areaId] then
+			return biomeKgRangeCache[areaId]
+		end
+
+		local areaCfg = areasData.Directory[areaId]
+		local minKg, maxKg = math.huge, 0
+
+		if areaCfg and areaCfg.DropTable then
+			for _, entry in ipairs(areaCfg.DropTable) do
+				local meta = assets.Directory[entry[1]]
+				local kg = meta and meta.Egg and meta.Egg.WeightKg
+				if type(kg) == "number" then
+					if kg < minKg then minKg = kg end
+					if kg > maxKg then maxKg = kg end
+				end
+			end
+		end
+
+		if minKg == math.huge then
+			minKg, maxKg = 1, 10
+		end
+
+		local range = { min = minKg * 0.8, max = maxKg * 3 }
+		biomeKgRangeCache[areaId] = range
+		return range
+	end
+
+	function Home.calSpeed(egg, margin)
+		if type(egg) ~= "table" or not egg.area then
+			return nil
+		end
+		local penalty = gameplayBalance.CarryPenalty
+		local minMalus = penalty.MIN_MALUS_RATIO or 0.04
+		local maxMalus = (penalty.MAX_CARRY_SLOWDOWN_BY_BIOME and penalty.MAX_CARRY_SLOWDOWN_BY_BIOME[egg.area])
+			or penalty.MAX_CARRY_SLOWDOWN
+			or 0.33
+		local curvePower = penalty.CURVE_POWER or 1.2
+
+		local meta = assets.Directory[egg.name]
+		local baseEggKg = (meta and meta.Egg and meta.Egg.WeightKg) or 1
+		local scale = egg.scale or 1
+		local effectiveKg = baseEggKg * math.max(scale, 0.002)
+
+		local range = Home.getBiomeEggKgRange(egg.area)
+		local alpha = math.clamp((effectiveKg - range.min) / math.max(range.max - range.min, 0.001), 0, 1)
+
+		local slowdown = minMalus + (maxMalus - minMalus) * (alpha ^ curvePower)
+		local baseSpeed = movement.getMySpeed()
+		local carrySpeed = baseSpeed * (1 - slowdown)
+		local worstSpeed = baseSpeed * (1 - maxMalus)
+
+		local areaSpeed = Home.getAreaMinSpeed(egg.area)
+		local escapeSpeed = areaSpeed.escapeSpeed or areaSpeed.guardSpeed or 0
+		local reqSpeed = escapeSpeed * (margin or 1.05)
+
+		return {
+			canSteal = escapeSpeed > 0 and carrySpeed >= reqSpeed,
+			safeWorstCase = escapeSpeed > 0 and worstSpeed >= reqSpeed,
+			baseSpeed = baseSpeed,
+			carrySpeed = carrySpeed,
+			worstSpeed = worstSpeed,
+			requiredSpeed = reqSpeed,
+			slowdown = slowdown,
+			maxSlowdown = maxMalus,
+		}
+	end
+
+	function Home.findBestTargetEgg()
+		local selectedRanks = config.get("rank", {})
+		local rankLookup = {}
+		for _, r in ipairs(selectedRanks) do
+			rankLookup[r] = true
+		end
+		local filterByRank = #selectedRanks > 0
+
+		local candidates = {}
+		for _, egg in ipairs(Home.getEggs()) do
+			if (not filterByRank) or rankLookup[egg.rarity] then
+				local check = Home.calSpeed(egg)
+				if check and check.canSteal then
+					egg.speedInfo = check
+					table.insert(candidates, egg)
+				end
+			end
+		end
+
+		table.sort(candidates, function(a, b)
+			if a.rank ~= b.rank then
+				return a.rank > b.rank
+			end
+			return (a.weight or 0) > (b.weight or 0)
+		end)
+
+		return candidates[1]
+	end
+
+	-- Training
+	function Home.training()
+		local myPlot = movement.getMyPlot()
+		if myPlot then
+			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot)
+		end
+		return false
+	end
+
+	function Home.exitTraining()
+		if not services.State.onTreadmill and not movement.isNearTreadmill() then
+			return false
+		end
+
+		movement.stopMove()
+		local ok, didExit = pcall(function()
+			return exitTreadmillRemote:InvokeServer()
+		end)
+
+		if ok and didExit then
+			services.State.onTreadmill = false
+			task.wait(0.2)
+			return true
+		end
+
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if services.State.onTreadmill and humanoid then
+			humanoid.Jump = true
+			task.wait(0.2)
+		end
+		return false
+	end
+
+	function Home.setAutoTraining(state)
+		config.save("autoTraining", state)
+		if state then
+			if not config.get("autoStealEgg", false) then
+				Home.training()
+			end
+		elseif not config.get("autoStealEgg", false) then
+			movement.stopMove()
+		end
+	end
+
+	-- Placement
+	function Home.placements(runId, allowMove)
+		if movement.isCarryingEgg() then
+			return 0
+		end
+
+		local _, plotInfo = movement.getMyPlot()
+		if not plotInfo or not plotInfo.PetArea or not plotInfo.CenterPoint then
+			return 0
+		end
+
+		local myEggs = eggState.ReadOwnerEggs(player.UserId)
+		if type(myEggs) ~= "table" then
+			return 0
+		end
+
+		local maxPlaced = (gameplayBalance.EggInventory and gameplayBalance.EggInventory.MAX_PLACED_EGGS) or 30
+		local placedCount = 0
+		local placedLocalPositions = {}
+		local unplaced = {}
+
+		for uid, rec in pairs(myEggs) do
+			if type(rec) == "table" then
+				if rec.Placement ~= nil then
+					placedCount += 1
+					if typeof(rec.Placement.LocalCFrame) == "CFrame" then
+						table.insert(placedLocalPositions, rec.Placement.LocalCFrame.Position)
+					end
+				else
+					local meta = assets.Directory[rec.AssetCategory]
+					local rank = meta and meta.Rarity and meta.Rarity.Rank or 0
+					table.insert(unplaced, {
+						uid = uid,
+						rank = rank,
+						weight = Home.getWeightEggs(rec),
+					})
+				end
+			end
+		end
+
+		if placedCount >= maxPlaced or #unplaced == 0 then
+			return 0
+		end
+
+		local function cancelled()
+			if not config.get("autoPlacement", false) then
+				return true
+			end
+			if runId and runId ~= placementRunId then
+				return true
+			end
+			return false
+		end
+
+		if not movement.isAtMyPlot() then
+			if allowMove == false then
+				return 0
+			end
+
+			Home.exitTraining()
+			if cancelled() then
+				return 0
+			end
+
+			local startArea = movement.getStartArea()
+			if startArea and movement.isInGuardAreas() then
+				local atStart = movement.moveToAndWait(startArea, 6, true, cancelled, 25)
+				if not atStart or cancelled() then
+					return 0
+				end
+			end
+
+			local atPlot = movement.moveToAndWait(plotInfo.PetArea, 8, true, cancelled, 25)
+			if not atPlot or cancelled() or not movement.isAtMyPlot() then
+				return 0
+			end
+		end
+
+		table.sort(unplaced, function(a, b)
+			if a.rank ~= b.rank then
+				return a.rank > b.rank
+			end
+			return (a.weight or 0) > (b.weight or 0)
+		end)
+
+		local petArea = plotInfo.PetArea
+		local centerPoint = plotInfo.CenterPoint
+		local halfX = petArea.Size.X * 0.42
+		local halfZ = petArea.Size.Z * 0.42
+		local surfaceY = petArea.Size.Y * 0.5
+
+		local function pickLocalCFrame()
+			local fallback = nil
+			for _ = 1, 20 do
+				local rx = (math.random() * 2 - 1) * halfX
+				local rz = (math.random() * 2 - 1) * halfZ
+				local worldPos = (petArea.CFrame * CFrame.new(rx, surfaceY, rz)).Position
+				local localCF = centerPoint.CFrame:ToObjectSpace(CFrame.new(worldPos))
+				fallback = localCF
+
+				local tooClose = false
+				for _, pos in ipairs(placedLocalPositions) do
+					local dx = localCF.Position.X - pos.X
+					local dz = localCF.Position.Z - pos.Z
+					if (dx * dx + dz * dz) < 36 then
+						tooClose = true
+						break
+					end
+				end
+
+				if not tooClose then
+					return localCF
+				end
+			end
+			return fallback
+		end
+
+		local placedNow = 0
+		for _, item in ipairs(unplaced) do
+			if placedCount >= maxPlaced or cancelled() or not movement.isAtMyPlot() then
+				break
+			end
+
+			local placed = false
+			for _ = 1, 3 do
+				local localCF = pickLocalCFrame()
+				local okCall, okPlace = pcall(eggState.PlantEgg, item.uid, localCF, 0)
+				if okCall and okPlace then
+					placed = true
+					placedCount += 1
+					placedNow += 1
+					table.insert(placedLocalPositions, localCF.Position)
+					break
+				end
+				task.wait(0.1)
+			end
+
+			if placed then
+				task.wait(0.25)
+			end
+		end
+
+		if placedNow > 0 then
+			pcall(placedEggRenderer.Refresh)
+		end
+
+		return placedNow
+	end
+
+	function Home.stopPlacementLoop()
+		placementRunId += 1
+	end
+
+	function Home.startPlacementLoop()
+		placementRunId += 1
+		local myRunId = placementRunId
+
+		task.spawn(function()
+			while placementRunId == myRunId and config.get("autoPlacement", false) do
+				local stealOn = config.get("autoStealEgg", false)
+				local placedNow = Home.placements(myRunId, not stealOn)
+
+				if placedNow > 0 and not stealOn and config.get("autoTraining", false) then
+					Home.training()
+				end
+
+				task.wait(2)
+			end
+		end)
+	end
+
+	function Home.setAutoPlacement(state)
+		config.save("autoPlacement", state)
+		if state then
+			Home.startPlacementLoop()
+		else
+			Home.stopPlacementLoop()
+		end
+	end
+
+	-- Hatch
+	function Home.hatchEggs(runId)
+		local myEggs = eggState.ReadOwnerEggs(player.UserId)
+		if type(myEggs) ~= "table" then
+			return 0
+		end
+
+		local hatched = 0
+		for uid, rec in pairs(myEggs) do
+			if runId and (runId ~= hatchRunId or not config.get("autoHatch", false)) then
+				break
+			end
+
+			if type(rec) == "table" and rec.Placement ~= nil then
+				local okReady, isReady = pcall(eggState.IsReadyToHatch, uid)
+				if okReady and isReady then
+					local okBegin, began = pcall(eggState.BeginHatch, uid)
+					if okBegin and began then
+						pcall(eggState.FinishHatch, uid)
+						hatched += 1
+						task.wait(0.2)
+					end
+				end
+			end
+		end
+
+		if hatched > 0 then
+			pcall(placedEggRenderer.Refresh)
+		end
+
+		return hatched
+	end
+
+	function Home.stopHatchLoop()
+		hatchRunId += 1
+	end
+
+	function Home.startHatchLoop()
+		hatchRunId += 1
+		local myRunId = hatchRunId
+
+		task.spawn(function()
+			while hatchRunId == myRunId and config.get("autoHatch", false) do
+				Home.hatchEggs(myRunId)
+				task.wait(1.5)
+			end
+		end)
+	end
+
+	function Home.setAutoHatch(state)
+		config.save("autoHatch", state)
+		if state then
+			Home.startHatchLoop()
+		else
+			Home.stopHatchLoop()
+		end
+	end
+
+	-- Steal Egg
+	function Home.stealEgg(runId)
+		local function cancelled()
+			return runId ~= stealRunId or not config.get("autoStealEgg", false)
+		end
+
+		local startArea = movement.getStartArea()
+
+		if movement.isCarryingEgg() then
+			if startArea then
+				movement.moveToAndWait(startArea, 6, true, function()
+					return cancelled() or not movement.isCarryingEgg()
+				end, 30)
+			end
+			if not cancelled() and movement.isCarryingEgg() then
+				movement.returnHome(true, cancelled)
+			end
+			if not movement.isCarryingEgg() and movement.isInGuardAreas() then
+				movement.waitUntilStanding(cancelled)
+			end
+			return true
+		end
+
+		local target = Home.findBestTargetEgg()
+		if not target then
+			return false
+		end
+
+		Home.exitTraining()
+		if cancelled() then
+			return false
+		end
+
+		if startArea and not movement.isInGuardAreas() then
+			local atStart = movement.moveToAndWait(startArea, 6, true, cancelled, 20)
+			if not atStart or cancelled() then
+				return false
+			end
+		end
+
+		local arrived = movement.moveToAndWait(target, 1, true, function()
+			if cancelled() then
+				return true
+			end
+			return eggState.ReadFieldEgg(target.eggId) == nil
+		end, 30)
+
+		if cancelled() then
+			return false
+		end
+		if not arrived then
+			return true
+		end
+
+		pcall(function()
+			stealRemote:InvokeServer({ Uid = target.eggId })
+		end)
+
+		local grabDeadline = os.clock() + 0.5
+		while not movement.isCarryingEgg() and os.clock() < grabDeadline do
+			if cancelled() then
+				return false
+			end
+			task.wait(0.05)
+		end
+
+		if not movement.isCarryingEgg() then
+			movement.waitUntilStanding(cancelled)
+			return true
+		end
+
+		if startArea then
+			movement.moveToAndWait(startArea, 6, true, function()
+				return cancelled() or not movement.isCarryingEgg()
+			end, 30)
+		end
+
+		if not movement.isCarryingEgg() then
+			if movement.isInGuardAreas() then
+				movement.waitUntilStanding(cancelled)
+			end
+			return true
+		end
+
+		if not cancelled() and movement.isCarryingEgg() then
+			movement.returnHome(true, cancelled)
+		end
+
+		return true
+	end
+
+	function Home.stopStealLoop()
+		stealRunId += 1
+		movement.stopMove()
+	end
+
+	function Home.startStealLoop()
+		stealRunId += 1
+		local myRunId = stealRunId
+
+		task.spawn(function()
+			while stealRunId == myRunId and config.get("autoStealEgg", false) do
+				local character = player.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+				if not humanoid or humanoid.Health <= 0 then
+					task.wait(0.5)
+				else
+					local didSteal = Home.stealEgg(myRunId)
+					if stealRunId ~= myRunId or not config.get("autoStealEgg", false) then
+						break
+					end
+
+					if config.get("autoPlacement", false) and not movement.isInGuardAreas() and not movement.isCarryingEgg() then
+						Home.placements(nil, true)
+						if stealRunId ~= myRunId or not config.get("autoStealEgg", false) then
+							break
+						end
+					end
+
+					if not didSteal then
+						if config.get("autoTraining", false) then
+							Home.training()
+						end
+						task.wait(1)
+					else
+						task.wait(0.2)
+					end
+				end
+			end
+		end)
+	end
+
+	function Home.setAutoSteal(state)
+		config.save("autoStealEgg", state)
+		if state then
+			Home.startStealLoop()
+		else
+			Home.stopStealLoop()
+			if config.get("autoTraining", false) then
+				Home.training()
+			end
+		end
+	end
+
+	return Home
+end

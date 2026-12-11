@@ -1,0 +1,94 @@
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+
+local client = ReplicatedStorage:WaitForChild("Client")
+local data = ReplicatedStorage:WaitForChild("Data")
+local packages = ReplicatedStorage:WaitForChild("Packages")
+local shared = ReplicatedStorage:WaitForChild("Shared")
+local util = shared:WaitForChild("Util")
+local networking = packages:WaitForChild("Networking")
+local flags = shared:WaitForChild("Flags")
+local eggs = shared:WaitForChild("Eggs")
+
+local Services = {
+	Players = Players,
+	Player = Player,
+	ReplicatedStorage = ReplicatedStorage,
+	HttpService = HttpService,
+	RunService = RunService,
+
+	Remotes = {
+		upgradeHome = networking:WaitForChild("RE/Homestead/AskBaseTierRaise"),
+		upgradeTreadmill = networking:WaitForChild("RF/Treadmill/AskTierRaise"),
+		steal = networking:WaitForChild("RF/EggWorld/AskFieldEggCarry"),
+		exitTreadmill = networking:WaitForChild("RF/Treadmill/AskDoff"),
+		beltShifted = networking:WaitForChild("RE/Treadmill/AssignedBeltShifted"),
+		sellSelection = networking:WaitForChild("RE/PetSatchel/SellSelection"),
+	},
+
+	Modules = {
+		plot = require(client:WaitForChild("PlotState")),
+		eggState = require(client:WaitForChild("EggState")),
+		assets = require(data:WaitForChild("Assets")),
+		areasData = require(data:WaitForChild("Areas")),
+		guardsData = require(data:WaitForChild("Guards")),
+		eggRecords = require(util:WaitForChild("EggRecords")),
+		gameplayBalance = require(flags:WaitForChild("GameplayBalance")),
+		speedProjection = require(client:WaitForChild("SpeedPowerProjection")),
+		treadmillUtil = require(util:WaitForChild("TreadmillUtil")),
+		placedEggRenderer = require(eggs:WaitForChild("PlacedEggRenderer")),
+		saveData = require(shared:WaitForChild("Save")),
+		basesData = require(data:WaitForChild("Bases")),
+		treadmillsData = require(data:WaitForChild("Treadmills")),
+	},
+
+	State = {
+		onTreadmill = false,
+	},
+
+	Constants = {
+		SUFFIX = {
+			K = 1e3,
+			M = 1e6,
+			B = 1e9,
+			T = 1e12,
+			Q = 1e15,
+		},
+		RANK = {
+			"Common",
+			"Uncommon",
+			"Rare",
+			"Epic",
+			"Legendary",
+			"Mythic",
+			"Cosmic",
+			"Secret",
+			"Eternal",
+			"Divine",
+		},
+	},
+}
+
+Services.Remotes.beltShifted.OnClientEvent:Connect(function(beltId)
+	Services.State.onTreadmill = beltId ~= nil
+end)
+
+function Services.parseNumber(str)
+	if type(str) == "number" then
+		return str
+	end
+	if type(str) ~= "string" then
+		return 0
+	end
+	local clean = str:gsub("[^%d%.%a]", "")
+	local num, suf = clean:match("^([%d%.]+)(%a?)$")
+	if not num then
+		return 0
+	end
+	return (tonumber(num) or 0) * (Services.Constants.SUFFIX[suf:upper()] or 1)
+end
+
+return Services
