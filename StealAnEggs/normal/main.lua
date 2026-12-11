@@ -26,6 +26,7 @@ config.runAutoStart({
 	autoPlacement = home.startPlacementLoop,
 	autoStealEgg = home.startStealLoop,
 	autoSell = utils.startSellLoop,
+	autoBestPets = utils.startBestPetsLoop,
 	autoUpgradeHome = utils.startUpgradeHomeLoop,
 	autoUpgradeTreadmill = utils.startUpgradeTreadmillLoop,
 	autoTraining = function()

@@ -11,6 +11,7 @@ return function(services)
 		autoPlacement = false,
 		autoHatch = false,
 		autoSell = false,
+		autoBestPets = false,
 		autoUpgradeHome = false,
 		autoUpgradeTreadmill = false,
 		sellRank = {},

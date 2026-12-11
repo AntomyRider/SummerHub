@@ -46,6 +46,10 @@ return function(services, config, home, utils)
 		title = "Selling",
 	})
 
+	local petsSection = utilsTab:AddSection({
+		title = "Pets",
+	})
+
 	local upgradeSection = utilsTab:AddSection({
 		title = "Upgrade",
 	})
@@ -115,6 +119,15 @@ return function(services, config, home, utils)
 		end,
 	})
 
+	local autoBestPets = petsSection:AddToggle("autoBestPets", {
+		title = "Auto Best Pets",
+		description = "Automatically equip best pets when a higher value pet is found.",
+		default = config.get("autoBestPets", false),
+		callback = function(state)
+			utils.setAutoBestPets(state)
+		end,
+	})
+
 	local autoUpgradeHome = upgradeSection:AddToggle("autoUpgradeHome", {
 		title = "Auto Upgrade Home",
 		description = "Automatically upgrade home",
@@ -144,6 +157,7 @@ return function(services, config, home, utils)
 			farming = farmSection,
 			eggs = eggSection,
 			selling = sellSection,
+			pets = petsSection,
 			upgrade = upgradeSection,
 		},
 		controls = {
@@ -154,6 +168,7 @@ return function(services, config, home, utils)
 			autoHatch = autoHatch,
 			autoSell = autoSell,
 			sellRank = sellRank,
+			autoBestPets = autoBestPets,
 			autoUpgradeHome = autoUpgradeHome,
 			autoUpgradeTreadmill = autoUpgradeTreadmill,
 		},

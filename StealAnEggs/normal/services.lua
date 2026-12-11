@@ -27,6 +27,7 @@ local Services = {
 		exitTreadmill = networking:WaitForChild("RF/Treadmill/AskDoff"),
 		beltShifted = networking:WaitForChild("RE/Treadmill/AssignedBeltShifted"),
 		sellSelection = networking:WaitForChild("RE/PetSatchel/SellSelection"),
+		wearBest = networking:WaitForChild("RF/Haul/WearBest"),
 	},
 
 	Modules = {
