@@ -3,6 +3,8 @@ local Player = Players.LocalPlayer
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local MaterialService = game:GetService("MaterialService")
 
 local client = ReplicatedStorage:WaitForChild("Client")
 local data = ReplicatedStorage:WaitForChild("Data")
@@ -19,6 +21,8 @@ local Services = {
 	ReplicatedStorage = ReplicatedStorage,
 	HttpService = HttpService,
 	RunService = RunService,
+	Lighting = Lighting,
+	MaterialService = MaterialService,
 
 	Remotes = {
 		upgradeHome = networking:WaitForChild("RE/Homestead/AskBaseTierRaise"),

@@ -14,6 +14,10 @@ return function(services)
 		autoBestPets = false,
 		autoUpgradeHome = false,
 		autoUpgradeTreadmill = false,
+		fpsCapEnabled = false,
+		fpsCap = 60,
+		performanceBoost = false,
+		hideEggEffects = false,
 		sellRank = {},
 		rank = {},
 	}

@@ -20,7 +20,8 @@ local movement = import("movement.lua")(services)
 local home = import("home.lua")(services, config, movement)
 local utils = import("utils.lua")(services, config)
 local status = import("status.lua")(services, movement)
-local ui = import("ui.lua")(services, config, home, utils, status)
+local setting = import("setting.lua")(services, config)
+local ui = import("ui.lua")(services, config, home, utils, status, setting)
 
 config.runAutoStart({
 	autoHatch = home.startHatchLoop,
@@ -30,6 +31,9 @@ config.runAutoStart({
 	autoBestPets = utils.startBestPetsLoop,
 	autoUpgradeHome = utils.startUpgradeHomeLoop,
 	autoUpgradeTreadmill = utils.startUpgradeTreadmillLoop,
+	fpsCapEnabled = setting.applyFpsCap,
+	performanceBoost = setting.startPerformanceBoost,
+	hideEggEffects = setting.startHideEggEffects,
 	autoTraining = function()
 		if not config.get("autoStealEgg", false) then
 			home.training()
@@ -44,5 +48,6 @@ return {
 	home = home,
 	utils = utils,
 	status = status,
+	setting = setting,
 	ui = ui,
 }

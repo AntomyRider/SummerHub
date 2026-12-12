@@ -1,4 +1,4 @@
-return function(services, config, home, utils, status)
+return function(services, config, home, utils, status, setting)
 	local uiLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua", true))()
 
 	local function selectedMapToList(selectedMap)
@@ -34,7 +34,7 @@ return function(services, config, home, utils, status)
 		category = "General",
 	})
 
-	local setting = main:addTab({
+	local settingTab = main:addTab({
 		title = "Setting",
 		icon = "settings",
 		category = "General",
@@ -60,6 +60,14 @@ return function(services, config, home, utils, status)
 
 	local upgradeSection = utilsTab:addSection({
 		title = "Upgrade",
+	})
+
+	local fpsSection = settingTab:addSection({
+		title = "FPS Cap",
+	})
+
+	local performanceSection = settingTab:addSection({
+		title = "Performance",
 	})
 
 	local autoStealEgg = farmSection:addToggle("autoStealEgg", {
@@ -154,13 +162,53 @@ return function(services, config, home, utils, status)
 		end,
 	})
 
+	local fpsCapEnabled = fpsSection:addToggle("fpsCapEnabled", {
+		title = "Enable FPS Cap",
+		description = "Limit client FPS to reduce CPU/GPU usage.",
+		default = config.get("fpsCapEnabled", false),
+		callback = function(state)
+			setting.setFpsCapEnabled(state)
+		end,
+	})
+
+	local fpsCap = fpsSection:addSlider("fpsCap", {
+		title = "FPS Limit",
+		description = "Target maximum frames per second.",
+		min = 5,
+		max = 240,
+		rounding = 0,
+		suffix = " FPS",
+		default = config.get("fpsCap", 60),
+		callback = function(value)
+			setting.setFpsCap(value)
+		end,
+	})
+
+	local performanceBoost = performanceSection:addToggle("performanceBoost", {
+		title = "Performance Boost",
+		description = "Clay graphics, lowest lighting/terrain quality, and disable all effects.",
+		default = config.get("performanceBoost", false),
+		callback = function(state)
+			setting.setPerformanceBoost(state)
+		end,
+	})
+
+	local hideEggEffects = performanceSection:addToggle("hideEggEffects", {
+		title = "Hide Egg Effects",
+		description = "Hide all egg particles, trails, lights, orbs, and highlights.",
+		default = config.get("hideEggEffects", false),
+		callback = function(state)
+			setting.setHideEggEffects(state)
+		end,
+	})
+
 	return {
 		window = main,
 		tabs = {
 			status = statusTab,
 			home = farm,
 			utils = utilsTab,
-			setting = setting,
+			setting = settingTab,
 		},
 		sections = {
 			statusGrid = statusView.grid,
@@ -169,6 +217,8 @@ return function(services, config, home, utils, status)
 			selling = sellSection,
 			pets = petsSection,
 			upgrade = upgradeSection,
+			fpsCap = fpsSection,
+			performance = performanceSection,
 		},
 		controls = {
 			status = statusView.cards,
@@ -182,6 +232,10 @@ return function(services, config, home, utils, status)
 			autoBestPets = autoBestPets,
 			autoUpgradeHome = autoUpgradeHome,
 			autoUpgradeTreadmill = autoUpgradeTreadmill,
+			fpsCapEnabled = fpsCapEnabled,
+			fpsCap = fpsCap,
+			performanceBoost = performanceBoost,
+			hideEggEffects = hideEggEffects,
 		},
 	}
 end
