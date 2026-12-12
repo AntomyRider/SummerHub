@@ -74,11 +74,103 @@ local function normalizeProps(raw)
 	return out
 end
 
--- ================= FONT SYSTEM (Native Roblox Built-in Families) =================
+-- ================= FONT SYSTEM (Geist + Geist Mono) =================
+local function ensureFontFamily(jsonName, familyName, entries)
+	if typeof(writefile) ~= "function" or typeof(isfile) ~= "function" or typeof(getcustomasset) ~= "function" then
+		return nil
+	end
+
+	local faces = {}
+	for _, f in ipairs(entries) do
+		local okHas, exists = pcall(isfile, f.file)
+		if not okHas or not exists then
+			local okGet, data = pcall(game.HttpGet, game, f.url)
+			if not okGet or type(data) ~= "string" or #data == 0 then
+				return nil
+			end
+			local okWrite = pcall(writefile, f.file, data)
+			if not okWrite then
+				return nil
+			end
+		end
+
+		local okAsset, assetId = pcall(getcustomasset, f.file)
+		if not okAsset or type(assetId) ~= "string" or assetId == "" then
+			return nil
+		end
+
+		table.insert(faces, {
+			name = f.name,
+			weight = f.weight,
+			style = "normal",
+			assetId = assetId,
+		})
+	end
+
+	local okJson = pcall(function()
+		writefile(jsonName, httpService:JSONEncode({
+			name = familyName,
+			faces = faces,
+		}))
+	end)
+	if not okJson then
+		return nil
+	end
+
+	local okFamily, family = pcall(getcustomasset, jsonName)
+	if okFamily and type(family) == "string" and family ~= "" then
+		return family
+	end
+	return nil
+end
+
 local function loadFonts()
-	local sansId = "rbxasset://fonts/families/BuilderSans.json"
-	local monoId = "rbxasset://fonts/families/RobotoMono.json"
-	local signatureId = "rbxasset://fonts/families/Pacifico.json"
+	local fallbackSans = "rbxasset://fonts/families/GothamSSm.json"
+	local fallbackMono = "rbxasset://fonts/families/RobotoMono.json"
+	local fallbackSignature = "rbxasset://fonts/families/Pacifico.json"
+
+	local geistFamily = ensureFontFamily("ManualUI_Geist.json", "Geist", {
+		{
+			name = "Regular",
+			weight = 400,
+			file = "Geist-Regular.ttf",
+			url = "https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-sans/Geist-Regular.ttf",
+		},
+		{
+			name = "Medium",
+			weight = 500,
+			file = "Geist-Medium.ttf",
+			url = "https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-sans/Geist-Medium.ttf",
+		},
+		{
+			name = "SemiBold",
+			weight = 600,
+			file = "Geist-SemiBold.ttf",
+			url = "https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-sans/Geist-SemiBold.ttf",
+		},
+	})
+
+	local geistMonoFamily = ensureFontFamily("ManualUI_GeistMono.json", "GeistMono", {
+		{
+			name = "Medium",
+			weight = 500,
+			file = "GeistMono-Medium.ttf",
+			url = "https://raw.githubusercontent.com/vercel/geist-font/main/packages/next/dist/fonts/geist-mono/GeistMono-Medium.ttf",
+		},
+	})
+
+	local noricanFamily = ensureFontFamily("ManualUI_Norican.json", "Norican", {
+		{
+			name = "Regular",
+			weight = 400,
+			file = "Norican-Regular.ttf",
+			url = "https://raw.githubusercontent.com/google/fonts/main/ofl/norican/Norican-Regular.ttf",
+		},
+	})
+
+	local sansId = geistFamily or fallbackSans
+	local monoId = geistMonoFamily or fallbackMono
+	local signatureId = noricanFamily or fallbackSignature
 
 	return {
 		regular = Font.new(sansId, Enum.FontWeight.Regular, Enum.FontStyle.Normal),
