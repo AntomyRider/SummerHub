@@ -28,6 +28,12 @@ return function(services, config, home, utils, status, setting)
 		category = "General",
 	})
 
+	local shopTab = main:addTab({
+		title = "Shop",
+		icon = "package",
+		category = "General",
+	})
+
 	local utilsTab = main:addTab({
 		title = "Utils",
 		icon = "star",
@@ -58,8 +64,16 @@ return function(services, config, home, utils, status, setting)
 		title = "Pets",
 	})
 
-	local upgradeSection = utilsTab:addSection({
+	local upgradeSection = shopTab:addSection({
 		title = "Upgrade",
+	})
+
+	local trailSection = shopTab:addSection({
+		title = "Trails",
+	})
+
+	local rewardsSection = utilsTab:addSection({
+		title = "Rewards",
 	})
 
 	local fpsSection = settingTab:addSection({
@@ -162,6 +176,24 @@ return function(services, config, home, utils, status, setting)
 		end,
 	})
 
+	local autoBuyTrail = trailSection:addToggle("autoBuyTrail", {
+		title = "Auto Buy Trail",
+		description = "Automatically buy and equip better speed trails when affordable.",
+		default = config.get("autoBuyTrail", false),
+		callback = function(state)
+			utils.setAutoBuyTrail(state)
+		end,
+	})
+
+	local autoClaimRewards = rewardsSection:addToggle("autoClaimRewards", {
+		title = "Auto Claim All Rewards",
+		description = "Automatically claim Index, Away Earnings, Group Perk, Battlepass, and Quest rewards.",
+		default = config.get("autoClaimRewards", false),
+		callback = function(state)
+			utils.setAutoClaimRewards(state)
+		end,
+	})
+
 	local fpsCapEnabled = fpsSection:addToggle("fpsCapEnabled", {
 		title = "Enable FPS Cap",
 		description = "Limit client FPS to reduce CPU/GPU usage.",
@@ -202,11 +234,21 @@ return function(services, config, home, utils, status, setting)
 		end,
 	})
 
+	local blackScreen = performanceSection:addToggle("blackScreen", {
+		title = "Black Screen",
+		description = "Disable 3D rendering and show a black screen to minimize GPU usage.",
+		default = config.get("blackScreen", false),
+		callback = function(state)
+			setting.setBlackScreen(state)
+		end,
+	})
+
 	return {
 		window = main,
 		tabs = {
 			status = statusTab,
 			home = farm,
+			shop = shopTab,
 			utils = utilsTab,
 			setting = settingTab,
 		},
@@ -217,6 +259,8 @@ return function(services, config, home, utils, status, setting)
 			selling = sellSection,
 			pets = petsSection,
 			upgrade = upgradeSection,
+			trails = trailSection,
+			rewards = rewardsSection,
 			fpsCap = fpsSection,
 			performance = performanceSection,
 		},
@@ -232,10 +276,13 @@ return function(services, config, home, utils, status, setting)
 			autoBestPets = autoBestPets,
 			autoUpgradeHome = autoUpgradeHome,
 			autoUpgradeTreadmill = autoUpgradeTreadmill,
+			autoBuyTrail = autoBuyTrail,
+			autoClaimRewards = autoClaimRewards,
 			fpsCapEnabled = fpsCapEnabled,
 			fpsCap = fpsCap,
 			performanceBoost = performanceBoost,
 			hideEggEffects = hideEggEffects,
+			blackScreen = blackScreen,
 		},
 	}
 end

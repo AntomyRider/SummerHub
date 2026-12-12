@@ -2,6 +2,8 @@ return function(services, config)
 	local Lighting = services.Lighting
 	local MaterialService = services.MaterialService
 	local ReplicatedStorage = services.ReplicatedStorage
+	local RunService = services.RunService
+	local Player = services.Player
 
 	local setFpsCapFn = (type(setfpscap) == "function" and setfpscap)
 		or (type(set_fps_cap) == "function" and set_fps_cap)
@@ -30,6 +32,8 @@ return function(services, config)
 	local lightingChildConn = nil
 	local lightingShadowsConn = nil
 	local savedEnv = nil
+	local blackScreenGui = nil
+	local blackScreenActive = false
 
 	local surfaceStash = Instance.new("Folder")
 	surfaceStash.Name = "SummerHubSurfaceStash"
@@ -864,6 +868,77 @@ return function(services, config)
 			Setting.startHideEggEffects()
 		else
 			Setting.stopHideEggEffects()
+		end
+	end
+
+	-- Black Screen (3D Rendering Off + Black Overlay)
+	local function getOverlayParent()
+		if type(gethui) == "function" then
+			local ok, hui = pcall(gethui)
+			if ok and hui then
+				return hui
+			end
+		end
+		local okCore, coreGui = pcall(game.GetService, game, "CoreGui")
+		if okCore and coreGui then
+			return coreGui
+		end
+		return Player and Player:FindFirstChild("PlayerGui")
+	end
+
+	local function ensureBlackScreenGui()
+		if blackScreenGui and blackScreenGui.Parent then
+			return blackScreenGui
+		end
+		local parent = getOverlayParent()
+		if not parent then
+			return nil
+		end
+
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "SummerHub_BlackScreen"
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 100
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+		local backdrop = Instance.new("Frame")
+		backdrop.Name = "Backdrop"
+		backdrop.Size = UDim2.fromScale(1, 1)
+		backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		backdrop.BorderSizePixel = 0
+		backdrop.Parent = gui
+
+		gui.Parent = parent
+		blackScreenGui = gui
+		return gui
+	end
+
+	function Setting.startBlackScreen()
+		blackScreenActive = true
+		local gui = ensureBlackScreenGui()
+		if gui then
+			gui.Enabled = true
+		end
+		pcall(RunService.Set3dRenderingEnabled, RunService, false)
+	end
+
+	function Setting.stopBlackScreen()
+		blackScreenActive = false
+		pcall(RunService.Set3dRenderingEnabled, RunService, true)
+		if blackScreenGui then
+			pcall(blackScreenGui.Destroy, blackScreenGui)
+			blackScreenGui = nil
+		end
+	end
+
+	function Setting.setBlackScreen(state)
+		local enabled = state == true
+		config.save("blackScreen", enabled)
+		if enabled then
+			Setting.startBlackScreen()
+		else
+			Setting.stopBlackScreen()
 		end
 	end
 

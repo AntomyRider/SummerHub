@@ -32,6 +32,13 @@ local Services = {
 		beltShifted = networking:WaitForChild("RE/Treadmill/AssignedBeltShifted"),
 		sellSelection = networking:WaitForChild("RE/PetSatchel/SellSelection"),
 		wearBest = networking:WaitForChild("RF/Haul/WearBest"),
+		buyTrail = networking:WaitForChild("RF/Trailwear/AskPurchase"),
+		equipTrail = networking:WaitForChild("RF/Trailwear/AskChoose"),
+		redeemCodexAll = networking:FindFirstChild("RF/Codex/AskRedeemAll"),
+		collectAwayEarnings = networking:FindFirstChild("RF/AwayEarnings/AskCollect"),
+		redeemGroupPerk = networking:FindFirstChild("RF/GroupPerk/RedeemPerk"),
+		claimBattlepass = networking:FindFirstChild("RF/Battlepass/AskClaim"),
+		claimOnboardingQuest = networking:FindFirstChild("RF/OnboardingQuestline/AskClaim"),
 	},
 
 	Modules = {
@@ -48,6 +55,9 @@ local Services = {
 		saveData = require(shared:WaitForChild("Save")),
 		basesData = require(data:WaitForChild("Bases")),
 		treadmillsData = require(data:WaitForChild("Treadmills")),
+		trailsData = require(data:WaitForChild("Trails")),
+		battlepassesData = data:FindFirstChild("Battlepasses") and require(data.Battlepasses) or nil,
+		onboardingData = data:FindFirstChild("OnboardingQuestline") and require(data.OnboardingQuestline) or nil,
 	},
 
 	State = {

@@ -18,6 +18,9 @@ return function(services)
 		fpsCap = 60,
 		performanceBoost = false,
 		hideEggEffects = false,
+		blackScreen = false,
+		autoBuyTrail = false,
+		autoClaimRewards = false,
 		sellRank = {},
 		rank = {},
 	}

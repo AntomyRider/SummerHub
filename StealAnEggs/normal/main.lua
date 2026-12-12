@@ -32,9 +32,12 @@ config.runAutoStart({
 	autoBestPets = utils.startBestPetsLoop,
 	autoUpgradeHome = utils.startUpgradeHomeLoop,
 	autoUpgradeTreadmill = utils.startUpgradeTreadmillLoop,
+	autoBuyTrail = utils.startBuyTrailLoop,
+	autoClaimRewards = utils.startClaimRewardsLoop,
 	fpsCapEnabled = setting.applyFpsCap,
 	performanceBoost = setting.startPerformanceBoost,
 	hideEggEffects = setting.startHideEggEffects,
+	blackScreen = setting.startBlackScreen,
 	autoTraining = function()
 		if not config.get("autoStealEgg", false) then
 			home.training()
