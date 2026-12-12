@@ -1747,10 +1747,9 @@ function manualUI:createWindow(props)
 		restorePill.Visible = false
 		stopPillPing()
 		window.isReady = true
-		mainScale.Scale = 0.93
+		mainScale.Scale = 1
 		main.Position = UDim2.new(0.5, 0, 0.5, 14)
 		local popInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		tweenService:Create(mainScale, popInfo, { Scale = 1 }):Play()
 		tweenService:Create(main, popInfo, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
 	end
 
@@ -2008,11 +2007,10 @@ function manualUI:createWindow(props)
 		end
 		window.isReady = true
 		if visible then
+			mainScale.Scale = 1
 			main.Visible = true
 			restorePill.Visible = false
 			stopPillPing()
-			mainScale.Scale = 0.95
-			tweenObj(mainScale, 0.18, { Scale = 1 })
 		else
 			main.Visible = false
 			restorePill.Visible = true
