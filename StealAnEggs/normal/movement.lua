@@ -19,6 +19,45 @@ return function(services, helper)
 			or state == Enum.HumanoidStateType.FallingDown
 	end
 
+	local function applyTraction(character, humanoid, root, movePos, maxSpeed, dt, allowTaper, dist)
+		if not character or not humanoid or not root then
+			return
+		end
+		if root.Anchored or isHumanoidRecovering(humanoid) or root.AssemblyMass >= math.huge then
+			return
+		end
+		if character:GetAttribute("IsTrapped") == true then
+			return
+		end
+
+		local vel = root.AssemblyLinearVelocity
+		if humanoid.FloorMaterial == Enum.Material.Air or math.abs(vel.Y) >= 8 then
+			return
+		end
+
+		local flatDelta = Vector3.new(movePos.X - root.Position.X, 0, movePos.Z - root.Position.Z)
+		local flatDist = flatDelta.Magnitude
+		if flatDist <= 0.05 then
+			return
+		end
+
+		local dir = flatDelta / flatDist
+		local targetSpeed = humanoid.WalkSpeed
+		if type(maxSpeed) == "number" and maxSpeed > 0 then
+			targetSpeed = math.min(targetSpeed, maxSpeed)
+		end
+		if allowTaper and type(dist) == "number" and dist < targetSpeed * 0.08 then
+			targetSpeed = math.min(targetSpeed, math.max(16, dist / math.max(dt or (1 / 60), 1 / 60)))
+		end
+
+		root.AssemblyLinearVelocity = Vector3.new(dir.X * targetSpeed, vel.Y, dir.Z * targetSpeed)
+
+		local look = root.CFrame.LookVector
+		if (look.X * dir.X + look.Z * dir.Z) < 0.7 then
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+		end
+	end
+
 	local Movement = {}
 
 	function Movement.getMySpeed()
@@ -114,7 +153,7 @@ return function(services, helper)
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or not root or root.Anchored or isHumanoidRecovering(humanoid) then
+		if not humanoid or not root or root.Anchored or character:GetAttribute("IsTrapped") == true or isHumanoidRecovering(humanoid) then
 			return false
 		end
 
@@ -135,7 +174,7 @@ return function(services, helper)
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or not root or root.Anchored or isHumanoidRecovering(humanoid) then
+		if not humanoid or not root or root.Anchored or character:GetAttribute("IsTrapped") == true or isHumanoidRecovering(humanoid) then
 			return false
 		end
 
@@ -206,6 +245,7 @@ return function(services, helper)
 		local isDynamic = type(target) == "function" or (hasOptions and options.dynamic == true)
 		local canArriveFn = hasOptions and options.canArrive or nil
 		local noStop = hasOptions and options.noStop == true
+		local noSlide = not (hasOptions and options.noSlide == false)
 		local fastLaunch = hasOptions and options.fastLaunch == true
 		local maxLaunchSpeed = hasOptions and options.maxLaunchSpeed or nil
 		local onTick = hasOptions and options.onTick or nil
@@ -269,6 +309,9 @@ return function(services, helper)
 		if fastLaunch then
 			Movement.launchToward(initialMovePos, maxLaunchSpeed)
 		else
+			if noSlide then
+				applyTraction(character, humanoid, root, initialMovePos, nil, 1 / 60, (not noStop) and (initialMovePos == pos), getFlatDist(pos))
+			end
 			humanoid:MoveTo(initialMovePos)
 		end
 		local launchUntil = fastLaunch and (os.clock() + 0.15) or 0
@@ -310,20 +353,9 @@ return function(services, helper)
 			if shouldDodgeTraps() then
 				movePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
 			end
-			if fastLaunch and os.clock() < launchUntil and not root.Anchored and not isHumanoidRecovering(humanoid) and root.AssemblyMass < math.huge then
-				local flatDelta = Vector3.new(movePos.X - root.Position.X, 0, movePos.Z - root.Position.Z)
-				if flatDelta.Magnitude > 0.05 then
-					local dir = flatDelta.Unit
-					local vel = root.AssemblyLinearVelocity
-					local targetSpeed = (type(maxLaunchSpeed) == "number" and maxLaunchSpeed > 0)
-						and math.min(humanoid.WalkSpeed, maxLaunchSpeed)
-						or humanoid.WalkSpeed
-					local grounded = humanoid.FloorMaterial ~= Enum.Material.Air or math.abs(vel.Y) < 5
-					local proj = vel.X * dir.X + vel.Z * dir.Z
-					if grounded and proj < targetSpeed * 0.85 then
-						root.AssemblyLinearVelocity = Vector3.new(dir.X * targetSpeed, vel.Y, dir.Z * targetSpeed)
-					end
-				end
+			local speedCap = (fastLaunch and os.clock() < launchUntil) and maxLaunchSpeed or nil
+			if noSlide or speedCap ~= nil then
+				applyTraction(character, humanoid, root, movePos, speedCap, dt, (not noStop) and (movePos == pos), dist)
 			end
 			humanoid:MoveTo(movePos)
 		end)
