@@ -374,6 +374,8 @@ local iconColorMap = {
 	["refresh-cw"] = Color3.fromRGB(50, 173, 230),
 	bell = Color3.fromRGB(255, 69, 58),
 	target = Color3.fromRGB(255, 69, 58),
+	store = Color3.fromRGB(48, 209, 88),
+	shop = Color3.fromRGB(48, 209, 88),
 }
 
 local lucidePackLoaded = false
@@ -1734,6 +1736,7 @@ function manualUI:createWindow(props)
 		theme = theme,
 		screenGui = screenGui,
 		main = main,
+		isReady = not enableIntro,
 	}
 
 	local function playWindowPopIn()
@@ -1743,6 +1746,7 @@ function manualUI:createWindow(props)
 		main.Visible = true
 		restorePill.Visible = false
 		stopPillPing()
+		window.isReady = true
 		mainScale.Scale = 0.93
 		main.Position = UDim2.new(0.5, 0, 0.5, 14)
 		local popInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1899,6 +1903,7 @@ function manualUI:createWindow(props)
 			end
 			introCancelled = true
 			introActive = false
+			window.isReady = true
 			if hbConn then
 				hbConn:Disconnect()
 				hbConn = nil
@@ -2001,6 +2006,7 @@ function manualUI:createWindow(props)
 		if introActive and type(cancelIntro) == "function" then
 			cancelIntro()
 		end
+		window.isReady = true
 		if visible then
 			main.Visible = true
 			restorePill.Visible = false
@@ -2026,6 +2032,14 @@ function manualUI:createWindow(props)
 
 	function window:toggle()
 		self:setVisible(not visible)
+	end
+
+	function window:waitUntilReady(timeout)
+		local deadline = os.clock() + (tonumber(timeout) or 10)
+		while not destroyed and not self.isReady and os.clock() < deadline do
+			task.wait(0.05)
+		end
+		return self.isReady == true and not destroyed
 	end
 
 	function window:setTitle(title)

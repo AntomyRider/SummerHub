@@ -2,6 +2,10 @@ local USE_LOCAL = false
 local LOCAL_DIR = "StealAnEggs/normal/"
 local REMOTE_BASE = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/StealAnEggs/normal/"
 
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
 local function import(fileName)
 	local src
 	if USE_LOCAL and type(isfile) == "function" and type(readfile) == "function" and isfile(LOCAL_DIR .. fileName) then
@@ -23,6 +27,10 @@ local utils = import("utils.lua")(services, config)
 local status = import("status.lua")(services, movement)
 local setting = import("setting.lua")(services, config)
 local ui = import("ui.lua")(services, config, home, utils, status, setting)
+
+if ui and type(ui.waitReady) == "function" then
+	ui.waitReady(10)
+end
 
 config.runAutoStart({
 	autoHatch = home.startHatchLoop,

@@ -30,7 +30,7 @@ return function(services, config, home, utils, status, setting)
 
 	local shopTab = main:addTab({
 		title = "Shop",
-		icon = "package",
+		icon = "store",
 		category = "General",
 	})
 
@@ -245,6 +245,20 @@ return function(services, config, home, utils, status, setting)
 
 	return {
 		window = main,
+		waitReady = function(timeout)
+			if main and type(main.waitUntilReady) == "function" then
+				return main:waitUntilReady(timeout)
+			end
+			local deadline = os.clock() + (tonumber(timeout) or 10)
+			while main and main.screenGui and main.screenGui.Parent and os.clock() < deadline do
+				local intro = main.screenGui:FindFirstChild("SignatureIntro")
+				if not intro and main.main and main.main.Visible then
+					return true
+				end
+				task.wait(0.05)
+			end
+			return true
+		end,
 		tabs = {
 			status = statusTab,
 			home = farm,
