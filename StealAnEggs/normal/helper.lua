@@ -4,12 +4,16 @@ return function(services)
 	local eggState = services.Modules.eggState
 
 	local TRAP_PADDING = 3.2
+	local TREADMILL_PADDING = 2.2
 	local OUTER_LANE_EXTRA = 1.5
 	local LANE_LOCK_DURATION = 0.65
 	local BAND_DEPTH = 28
+	local DOFF_COOLDOWN = 0.35
 
-	local lastLaneSign = nil
-	local lastLaneTime = 0
+	local trapLaneState = { sign = nil, time = 0 }
+	local treadmillLaneState = { sign = nil, time = 0 }
+	local lastDoffTime = 0
+	local doffingTreadmill = false
 
 	local Helper = {}
 
@@ -80,7 +84,7 @@ return function(services)
 		return false, nil
 	end
 
-	function Helper.findSafeLane(fromPos, targetPos, walkSpeed)
+	local function findSafeLaneForObstacles(fromPos, targetPos, obstacles, laneState)
 		if not fromPos or not targetPos then
 			return nil
 		end
@@ -93,30 +97,29 @@ return function(services)
 
 		local D = delta / dist
 		local P = Vector2.new(-D.Y, D.X)
-		local traps = Helper.getPlayerTraps()
-		if #traps == 0 then
-			if lastLaneSign ~= nil and (os.clock() - lastLaneTime) > LANE_LOCK_DURATION then
-				lastLaneSign = nil
+		if #obstacles == 0 then
+			if laneState.sign ~= nil and (os.clock() - laneState.time) > LANE_LOCK_DURATION then
+				laneState.sign = nil
 			end
 			return nil
 		end
 
-		local aheadTraps = {}
+		local aheadObstacles = {}
 		local nearestBlocking = nil
 		local nearestBlockingAlong = math.huge
-		local insideTrap = nil
+		local insideObstacle = nil
 
-		for _, t in ipairs(traps) do
+		for _, t in ipairs(obstacles) do
 			local rel = Vector2.new(t.position.X - fromPos.X, t.position.Z - fromPos.Z)
 			local along = rel:Dot(D)
 			local lateral = rel:Dot(P)
 
 			if rel.Magnitude < t.radius then
-				insideTrap = t
+				insideObstacle = t
 			end
 
 			if along > -t.radius and along < (dist + t.radius * 0.5) then
-				table.insert(aheadTraps, {
+				table.insert(aheadObstacles, {
 					trap = t,
 					along = along,
 					lateral = lateral,
@@ -128,9 +131,9 @@ return function(services)
 			end
 		end
 
-		if not nearestBlocking and not insideTrap then
-			if lastLaneSign ~= nil and (os.clock() - lastLaneTime) > LANE_LOCK_DURATION then
-				lastLaneSign = nil
+		if not nearestBlocking and not insideObstacle then
+			if laneState.sign ~= nil and (os.clock() - laneState.time) > LANE_LOCK_DURATION then
+				laneState.sign = nil
 			end
 			return nil
 		end
@@ -192,7 +195,7 @@ return function(services)
 			})
 
 			local now = os.clock()
-			local lockValid = lastLaneSign ~= nil and (now - lastLaneTime) <= LANE_LOCK_DURATION
+			local lockValid = laneState.sign ~= nil and (now - laneState.time) <= LANE_LOCK_DURATION
 			local bestCandidate = candidates[1]
 			local bestScore = math.huge
 
@@ -203,7 +206,7 @@ return function(services)
 				end
 				if lockValid then
 					local sign = c.u >= 0 and 1 or -1
-					if sign == lastLaneSign then
+					if sign == laneState.sign then
 						score -= 2.5
 					end
 				end
@@ -216,10 +219,10 @@ return function(services)
 			return bestCandidate.u, minAlong, maxAlong
 		end
 
-		local bestU, minAlong, maxAlong = pickBestLane(aheadTraps)
+		local bestU, minAlong, maxAlong = pickBestLane(aheadObstacles)
 		if math.abs(bestU) > 35 and nearestBlocking then
 			local bandSubset = {}
-			for _, item in ipairs(aheadTraps) do
+			for _, item in ipairs(aheadObstacles) do
 				if item.along <= nearestBlockingAlong + BAND_DEPTH then
 					table.insert(bandSubset, item)
 				end
@@ -229,8 +232,8 @@ return function(services)
 			end
 		end
 
-		lastLaneSign = bestU >= 0 and 1 or -1
-		lastLaneTime = os.clock()
+		laneState.sign = bestU >= 0 and 1 or -1
+		laneState.time = os.clock()
 
 		return {
 			laneOffset = bestU,
@@ -239,13 +242,14 @@ return function(services)
 			dist = dist,
 			minAlong = minAlong,
 			maxAlong = maxAlong,
+			nearestBlockingAlong = nearestBlockingAlong,
 			blockingTrap = nearestBlocking,
-			insideTrap = insideTrap,
+			insideTrap = insideObstacle,
 		}
 	end
 
-	function Helper.getDodgePosition(fromPos, targetPos, walkSpeed)
-		local lane = Helper.findSafeLane(fromPos, targetPos, walkSpeed)
+	local function getDodgePositionForObstacles(fromPos, targetPos, obstacles, laneState, closeLateralFirst)
+		local lane = findSafeLaneForObstacles(fromPos, targetPos, obstacles, laneState)
 		if not lane then
 			return targetPos, false, nil
 		end
@@ -270,12 +274,22 @@ return function(services)
 		local targetAlong
 		if lane.minAlong > 12 then
 			targetAlong = math.min(lane.dist, lane.minAlong)
+		elseif closeLateralFirst and lane.nearestBlockingAlong and lane.nearestBlockingAlong < math.huge then
+			targetAlong = math.min(lane.dist, math.max(2, lane.nearestBlockingAlong * 0.45))
 		else
 			targetAlong = math.min(lane.dist, math.max(12, lane.maxAlong + 6))
 		end
 
 		local destXZ = fromXZ + lane.dir * targetAlong + lane.perp * lane.laneOffset
 		return Vector3.new(destXZ.X, targetPos.Y, destXZ.Y), true, lane.blockingTrap and lane.blockingTrap.trap or nil
+	end
+
+	function Helper.findSafeLane(fromPos, targetPos, walkSpeed)
+		return findSafeLaneForObstacles(fromPos, targetPos, Helper.getPlayerTraps(), trapLaneState)
+	end
+
+	function Helper.getDodgePosition(fromPos, targetPos, walkSpeed)
+		return getDodgePositionForObstacles(fromPos, targetPos, Helper.getPlayerTraps(), trapLaneState, false)
 	end
 
 	function Helper.dodgePlayerTraps(targetPos, walkSpeed)
@@ -289,6 +303,109 @@ return function(services)
 			return targetPos, false, nil
 		end
 		return Helper.getDodgePosition(root.Position, targetPos, walkSpeed or (humanoid and humanoid.WalkSpeed) or 32)
+	end
+
+	-- Treadmill Avoidance & Auto-Doff
+	local function getTreadmills(excludeNearPos)
+		local plots = workspace:FindFirstChild("Plots")
+		if not plots then
+			return {}
+		end
+
+		local list = {}
+		for _, plotFolder in ipairs(plots:GetChildren()) do
+			local tm = plotFolder:FindFirstChild("TreadmillBottom")
+			if tm then
+				local pos, size = nil, nil
+				if tm:IsA("BasePart") then
+					pos = tm.Position
+					size = tm.Size
+				elseif tm:IsA("Model") then
+					local ok, cf, sz = pcall(tm.GetBoundingBox, tm)
+					if ok and cf and sz then
+						pos = cf.Position
+						size = sz
+					end
+				end
+
+				if pos and size then
+					local radius = Vector2.new(size.X, size.Z).Magnitude * 0.5 + TREADMILL_PADDING
+					local skip = false
+					if excludeNearPos then
+						local dx = excludeNearPos.X - pos.X
+						local dz = excludeNearPos.Z - pos.Z
+						if math.sqrt(dx * dx + dz * dz) < radius then
+							skip = true
+						end
+					end
+					if not skip then
+						table.insert(list, {
+							trap = tm,
+							hitbox = tm,
+							position = pos,
+							radius = radius,
+						})
+					end
+				end
+			end
+		end
+
+		return list
+	end
+
+	local function tryAutoDoffTreadmill()
+		if not services.State or services.State.onTreadmill ~= true then
+			return false
+		end
+		local now = os.clock()
+		if (now - lastDoffTime) < DOFF_COOLDOWN or doffingTreadmill then
+			return true
+		end
+		lastDoffTime = now
+		doffingTreadmill = true
+		task.spawn(function()
+			local exitRemote = services.Remotes and services.Remotes.exitTreadmill
+			local ok, didExit = false, false
+			if exitRemote then
+				ok, didExit = pcall(function()
+					return exitRemote:InvokeServer()
+				end)
+			end
+			if ok and didExit then
+				services.State.onTreadmill = false
+			elseif services.State and services.State.onTreadmill == true then
+				local character = Player and Player.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid.Jump = true
+				end
+			end
+			doffingTreadmill = false
+		end)
+		return true
+	end
+
+	function Helper.isNot(fromPos, targetPos, walkSpeed, allowTreadmill)
+		if typeof(fromPos) == "Vector3" and (targetPos == nil or type(targetPos) == "number") then
+			allowTreadmill = walkSpeed
+			walkSpeed = targetPos
+			targetPos = fromPos
+			local character = Player and Player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not root then
+				return targetPos, false, nil
+			end
+			fromPos = root.Position
+		end
+
+		if not fromPos or not targetPos or allowTreadmill == true then
+			return targetPos, false, nil
+		end
+
+		local triggeredDoff = tryAutoDoffTreadmill()
+		local treadmills = getTreadmills(targetPos)
+		local dodgePos, dodged, hitObj = getDodgePositionForObstacles(fromPos, targetPos, treadmills, treadmillLaneState, true)
+		return dodgePos, (dodged or triggeredDoff), hitObj
 	end
 
 	-- Real-Time Field Egg Tracking

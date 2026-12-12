@@ -246,6 +246,7 @@ return function(services, helper)
 		local canArriveFn = hasOptions and options.canArrive or nil
 		local noStop = hasOptions and options.noStop == true
 		local noSlide = not (hasOptions and options.noSlide == false)
+		local avoidTreadmills = not (hasOptions and options.avoidTreadmills == false)
 		local fastLaunch = hasOptions and options.fastLaunch == true
 		local maxLaunchSpeed = hasOptions and options.maxLaunchSpeed or nil
 		local onTick = hasOptions and options.onTick or nil
@@ -258,6 +259,16 @@ return function(services, helper)
 				return options.dodgeTraps == true
 			end
 			return Movement.isCarryingEgg()
+		end
+
+		local function shouldAvoidTreadmills()
+			if not helper or type(helper.isNot) ~= "function" then
+				return false
+			end
+			if not avoidTreadmills then
+				return false
+			end
+			return not Movement.isInGuardAreas()
 		end
 
 		local function resolveSafeSnap(targetPos)
@@ -306,6 +317,9 @@ return function(services, helper)
 		if shouldDodgeTraps() then
 			initialMovePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
 		end
+		if shouldAvoidTreadmills() then
+			initialMovePos = helper.isNot(root.Position, initialMovePos, humanoid.WalkSpeed)
+		end
 		if fastLaunch then
 			Movement.launchToward(initialMovePos, maxLaunchSpeed)
 		else
@@ -352,6 +366,9 @@ return function(services, helper)
 			local movePos = pos
 			if shouldDodgeTraps() then
 				movePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
+			end
+			if shouldAvoidTreadmills() then
+				movePos = helper.isNot(root.Position, movePos, humanoid.WalkSpeed)
 			end
 			local speedCap = (fastLaunch and os.clock() < launchUntil) and maxLaunchSpeed or nil
 			if noSlide or speedCap ~= nil then

@@ -251,7 +251,7 @@ return function(services, config, movement, helper)
 		local myPlot = movement.getMyPlot()
 		if myPlot then
 			services.setTask("Training", "Running on treadmill")
-			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot)
+			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot, nil, nil, nil, { avoidTreadmills = false })
 		end
 		return false
 	end
