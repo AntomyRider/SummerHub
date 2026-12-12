@@ -86,6 +86,10 @@ return function(services, config, home, shop, utils, status, setting, events)
 		title = "SnowStorm",
 	})
 
+	local christmasSection = eventsTab:addSection({
+		title = "Christmas",
+	})
+
 	local fpsSection = settingTab:addSection({
 		title = "FPS Cap",
 	})
@@ -215,6 +219,27 @@ return function(services, config, home, shop, utils, status, setting, events)
 		end,
 	})
 
+	local autoChristmasMonsters = christmasSection:addToggle("autoChristmasMonsters", {
+		title = "Auto Christmas Monsters",
+		description = "Enter Christmas World, patrol biomes, and orbit monsters while rapidly swapping Bats & Swords.",
+		default = config.get("autoChristmasMonsters", false),
+		callback = function(state)
+			if events and type(events.setAutoChristmasMonsters) == "function" then
+				events.setAutoChristmasMonsters(state)
+			end
+		end,
+	})
+
+	local christmasBiomes = christmasSection:addDropdown("christmasBiomes", {
+		title = "Select Christmas Biomes",
+		values = services.Constants.CHRISTMAS_BIOMES,
+		default = config.get("christmasBiomes", {}),
+		multi = true,
+		callback = function(selectedMap)
+			config.save("christmasBiomes", selectedMapToList(selectedMap))
+		end,
+	})
+
 	local fpsCapEnabled = fpsSection:addToggle("fpsCapEnabled", {
 		title = "Enable FPS Cap",
 		description = "Limit client FPS to reduce CPU/GPU usage.",
@@ -298,6 +323,7 @@ return function(services, config, home, shop, utils, status, setting, events)
 			trails = trailSection,
 			rewards = rewardsSection,
 			snowStorm = snowStormSection,
+			christmas = christmasSection,
 			fpsCap = fpsSection,
 			performance = performanceSection,
 		},
@@ -316,6 +342,8 @@ return function(services, config, home, shop, utils, status, setting, events)
 			autoBuyTrail = autoBuyTrail,
 			autoClaimRewards = autoClaimRewards,
 			autoSnowStorm = autoSnowStorm,
+			autoChristmasMonsters = autoChristmasMonsters,
+			christmasBiomes = christmasBiomes,
 			fpsCapEnabled = fpsCapEnabled,
 			fpsCap = fpsCap,
 			performanceBoost = performanceBoost,

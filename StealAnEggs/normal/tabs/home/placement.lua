@@ -173,7 +173,7 @@ return function(ctx)
 
 		task.spawn(function()
 			while placementRunId == myRunId and config.get("autoPlacement", false) do
-				if services.State.inSnowStorm ~= true then
+				if not services.isEventActive() then
 					local stealOn = config.get("autoStealEgg", false)
 					local hasPendingSteal = stealOn and (Home.findBestTargetEgg() ~= nil)
 					if not hasPendingSteal then

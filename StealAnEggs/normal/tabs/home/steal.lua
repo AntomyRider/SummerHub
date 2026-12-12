@@ -327,7 +327,7 @@ return function(ctx)
 
 				if not humanoid or humanoid.Health <= 0 then
 					task.wait(0.5)
-				elseif services.State.inSnowStorm == true then
+				elseif services.isEventActive() then
 					task.wait(0.5)
 				else
 					local didSteal = Home.stealEgg(myRunId)

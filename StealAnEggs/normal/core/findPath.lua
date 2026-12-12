@@ -34,7 +34,7 @@ return function(services, movement, helper)
 			table.insert(exclude, char)
 		end
 
-		for _, folderName in ipairs({ "BountyFx", "Transient", "AreaEggSlotsClient" }) do
+		for _, folderName in ipairs({ "BountyFx", "Transient", "AreaEggSlotsClient", "ChristmasEventsRuntime" }) do
 			local inst = workspace:FindFirstChild(folderName)
 			if inst then
 				table.insert(exclude, inst)

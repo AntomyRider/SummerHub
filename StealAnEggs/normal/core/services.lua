@@ -27,11 +27,13 @@ local networking = packages:WaitForChild("Networking")
 local flags = shared:WaitForChild("Flags")
 local eggs = shared:WaitForChild("Eggs")
 local bountyHuntShared = shared:FindFirstChild("BountyHunt")
+local christmasShared = shared:FindFirstChild("ChristmasEvents")
 local sharedTypes = shared:FindFirstChild("Types")
 local controllersGame = ReplicatedStorage:FindFirstChild("Controllers")
 	and ReplicatedStorage.Controllers:FindFirstChild("Game")
 local bountyHuntCtrl = controllersGame and controllersGame:FindFirstChild("BountyHuntController")
 local bountyBunkerCtrl = controllersGame and controllersGame:FindFirstChild("BountyBunkerController")
+local christmasCtrl = controllersGame and controllersGame:FindFirstChild("ChristmasEventsController")
 
 local Services = {
 	Players = Players,
@@ -63,6 +65,8 @@ local Services = {
 		bountyHuntAskState = networking:FindFirstChild("RF/BountyHunt/AskState"),
 		bountyBunkerAct = networking:FindFirstChild("RE/BountyBunker/Act"),
 		bountyBunkerAskState = networking:FindFirstChild("RF/BountyBunker/AskState"),
+		christmasEventsAct = networking:FindFirstChild("RE/ChristmasEvents/Act"),
+		christmasEventsAskState = networking:FindFirstChild("RF/ChristmasEvents/AskState"),
 	},
 
 	Modules = {
@@ -90,11 +94,17 @@ local Services = {
 		bountyHuntState = safeRequire(bountyHuntCtrl and bountyHuntCtrl:FindFirstChild("State")),
 		bountyHuntEntry = safeRequire(bountyHuntCtrl and bountyHuntCtrl:FindFirstChild("Entry")),
 		bountyBunkerDial = safeRequire(bountyBunkerCtrl and bountyBunkerCtrl:FindFirstChild("Dial")),
+		winterBiome = safeRequire(util:FindFirstChild("WinterBiome")),
+		christmasConfig = safeRequire(christmasShared and christmasShared:FindFirstChild("Config")),
+		christmasFlags = safeRequire(flags:FindFirstChild("ChristmasEventsFlags")),
+		christmasMonsters = safeRequire(christmasCtrl and christmasCtrl:FindFirstChild("Monsters")),
+		christmasKit = safeRequire(christmasCtrl and christmasCtrl:FindFirstChild("Kit")),
 	},
 
 	State = {
 		onTreadmill = false,
 		inSnowStorm = false,
+		inChristmas = false,
 		currentTask = "Idle",
 		taskDetail = "",
 	},
@@ -119,8 +129,18 @@ local Services = {
 			"Eternal",
 			"Divine",
 		},
+		CHRISTMAS_BIOMES = {
+			"Nutcracker Kingdom",
+			"Candycane Forest",
+			"Christmas Village",
+			"Krampus Castle",
+		},
 	},
 }
+
+function Services.isEventActive()
+	return Services.State.inSnowStorm == true or Services.State.inChristmas == true
+end
 
 Services.Remotes.beltShifted.OnClientEvent:Connect(function(beltId)
 	Services.State.onTreadmill = beltId ~= nil

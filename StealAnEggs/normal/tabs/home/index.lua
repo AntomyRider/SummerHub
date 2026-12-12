@@ -16,6 +16,7 @@ return function(services, config, movement, helper, import)
 			local active = config.get("autoStealEgg", false)
 				or config.get("autoTraining", false)
 				or config.get("autoSnowStorm", false)
+				or config.get("autoChristmasMonsters", false)
 			helper.setPlayerHighlight(active)
 		end
 	end

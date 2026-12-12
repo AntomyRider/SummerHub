@@ -10,7 +10,7 @@ return function(ctx)
 
 	-- Training
 	function Home.training()
-		if services.State.inSnowStorm == true then
+		if services.isEventActive() then
 			return false
 		end
 		syncActiveHighlight()

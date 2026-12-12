@@ -17,6 +17,7 @@ return function(services, config, movement, helper, home, findPath, import)
 	}
 
 	import("tabs/events/snowstorm.lua")(ctx)
+	import("tabs/events/christmas.lua")(ctx)
 
 	return Events
 end
