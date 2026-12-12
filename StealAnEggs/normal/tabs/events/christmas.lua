@@ -24,13 +24,6 @@ return function(ctx)
 		"KrampusCastle",
 	}
 
-	local BIOME_DISPLAY_TO_KEY = {
-		["Nutcracker Kingdom"] = "NutcrackerKingdom",
-		["Candycane Forest"] = "CandycaneForest",
-		["Christmas Village"] = "ChristmasVillage",
-		["Krampus Castle"] = "KrampusCastle",
-	}
-
 	local BIOME_KEY_TO_DISPLAY = {
 		NutcrackerKingdom = "Nutcracker Kingdom",
 		CandycaneForest = "Candycane Forest",
@@ -50,7 +43,7 @@ return function(ctx)
 			local active = config.get("autoStealEgg", false)
 				or config.get("autoTraining", false)
 				or config.get("autoSnowStorm", false)
-				or config.get("autoChristmasMonsters", false)
+				or config.get("autoFarmBell", false)
 			helper.setPlayerHighlight(active)
 		end
 	end
@@ -144,36 +137,18 @@ return function(ctx)
 		return nil
 	end
 
-	local function getAllowedBiomeKeys()
+	local function getUnlockedBiomeKeys()
 		local krampusOpen = isKrampusOpen()
-		local selected = config.get("christmasBiomes", {})
 		local list = {}
-		local seen = {}
-
-		if type(selected) == "table" and #selected > 0 then
-			for _, label in ipairs(selected) do
-				local key = BIOME_DISPLAY_TO_KEY[label] or label
-				if BIOME_KEY_TO_DISPLAY[key] and not seen[key] then
-					if key ~= "KrampusCastle" or krampusOpen then
-						seen[key] = true
-						table.insert(list, key)
-					end
-				end
-			end
-		end
-
-		if #list == 0 then
-			for _, key in ipairs(BIOME_ORDER) do
-				if key ~= "KrampusCastle" or krampusOpen then
-					table.insert(list, key)
-				end
-			end
-		end
-
 		local lookup = {}
-		for _, key in ipairs(list) do
-			lookup[key] = true
+
+		for _, key in ipairs(BIOME_ORDER) do
+			if key ~= "KrampusCastle" or krampusOpen then
+				table.insert(list, key)
+				lookup[key] = true
+			end
 		end
+
 		return list, lookup
 	end
 
@@ -214,7 +189,7 @@ return function(ctx)
 		local krampusOpen = isKrampusOpen()
 		local biomeAttr = (christmasConfig and christmasConfig.BiomeAttribute) or "ChristmasBiome"
 		local currentBiome = player:GetAttribute(biomeAttr)
-		local allowedBiomes = getAllowedBiomeKeys()
+		local allowedBiomes = getUnlockedBiomeKeys()
 
 		local points, cursedBells = 0, 0
 		if saveData and type(saveData.Peek) == "function" then
@@ -250,8 +225,12 @@ return function(ctx)
 		}
 	end
 
-	--- Lists currently alive streamed Christmas monsters, filtered by allowed biome keys when provided.
+	--- Lists currently alive streamed Christmas monsters across unlocked biomes.
 	function Events.getChristmasMonsters(allowedLookup)
+		if allowedLookup == nil then
+			local _, unlockedLookup = getUnlockedBiomeKeys()
+			allowedLookup = unlockedLookup
+		end
 		local root = getRoot()
 		local rootPos = root and root.Position or Vector3.zero
 		local kindsCfg = christmasConfig and christmasConfig.Kinds or {}
@@ -435,10 +414,10 @@ return function(ctx)
 		return true
 	end
 
-	--- Executes one outer Christmas monster-farming step (enter world, patrol biomes, fight monsters).
-	function Events.christmasStep(runId)
+	--- Executes one outer Auto Farm Bell step (enter world, patrol unlocked biomes, fight monsters).
+	function Events.autoFarmBellStep(runId)
 		local function cancelled()
-			return runId ~= christmasRunId or not config.get("autoChristmasMonsters", false)
+			return runId ~= christmasRunId or not config.get("autoFarmBell", false)
 		end
 
 		if cancelled() or not isAlive() then
@@ -461,21 +440,21 @@ return function(ctx)
 			return entered
 		end
 
-		local allowedBiomes, allowedLookup = getAllowedBiomeKeys()
-		local monsters = Events.getChristmasMonsters(allowedLookup)
+		local unlockedBiomes, unlockedLookup = getUnlockedBiomeKeys()
+		local monsters = Events.getChristmasMonsters(unlockedLookup)
 
 		if #monsters > 0 then
 			return Events.fightChristmasMonster(monsters[1], cancelled)
 		end
 
-		if #allowedBiomes == 0 then
-			services.setTask("Christmas: Waiting", "No unlocked biomes selected")
+		if #unlockedBiomes == 0 then
+			services.setTask("Christmas: Waiting", "No unlocked biomes")
 			return false
 		end
 
-		patrolIndex = ((patrolIndex - 1) % #allowedBiomes) + 1
-		local biomeKey = allowedBiomes[patrolIndex]
-		patrolIndex = (patrolIndex % #allowedBiomes) + 1
+		patrolIndex = ((patrolIndex - 1) % #unlockedBiomes) + 1
+		local biomeKey = unlockedBiomes[patrolIndex]
+		patrolIndex = (patrolIndex % #unlockedBiomes) + 1
 
 		local targetPos = getBiomePosition(biomeKey)
 		if not targetPos then
@@ -487,14 +466,14 @@ return function(ctx)
 			if cancelled() or not isInsideChristmasWorld() then
 				return true
 			end
-			return #Events.getChristmasMonsters(allowedLookup) > 0
+			return #Events.getChristmasMonsters(unlockedLookup) > 0
 		end, 20, true)
 
 		return true
 	end
 
-	--- Stops the Auto Christmas Monsters loop and releases movement ownership.
-	function Events.stopChristmasLoop()
+	--- Stops the Auto Farm Bell loop and releases movement ownership.
+	function Events.stopAutoFarmBellLoop()
 		christmasRunId += 1
 		services.State.inChristmas = false
 		movement.stopMove()
@@ -502,20 +481,20 @@ return function(ctx)
 		syncActiveHighlight()
 	end
 
-	--- Starts the Auto Christmas Monsters background loop.
-	function Events.startChristmasLoop()
+	--- Starts the Auto Farm Bell background loop.
+	function Events.startAutoFarmBellLoop()
 		christmasRunId += 1
 		syncActiveHighlight()
 		local myRunId = christmasRunId
 
 		task.spawn(function()
-			while christmasRunId == myRunId and config.get("autoChristmasMonsters", false) do
+			while christmasRunId == myRunId and config.get("autoFarmBell", false) do
 				if not isAlive() then
 					services.State.inChristmas = false
 					task.wait(0.5)
 				else
-					local didStep = Events.christmasStep(myRunId)
-					if christmasRunId ~= myRunId or not config.get("autoChristmasMonsters", false) then
+					local didStep = Events.autoFarmBellStep(myRunId)
+					if christmasRunId ~= myRunId or not config.get("autoFarmBell", false) then
 						break
 					end
 					if didStep then
@@ -531,14 +510,14 @@ return function(ctx)
 		end)
 	end
 
-	--- Enables or disables Auto Christmas Monsters and persists config.
-	function Events.setAutoChristmasMonsters(state)
-		config.save("autoChristmasMonsters", state)
+	--- Enables or disables Auto Farm Bell and persists config.
+	function Events.setAutoFarmBell(state)
+		config.save("autoFarmBell", state)
 		syncActiveHighlight()
 		if state then
-			Events.startChristmasLoop()
+			Events.startAutoFarmBellLoop()
 		else
-			Events.stopChristmasLoop()
+			Events.stopAutoFarmBellLoop()
 		end
 	end
 end

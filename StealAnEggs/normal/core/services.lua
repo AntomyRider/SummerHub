@@ -129,12 +129,6 @@ local Services = {
 			"Eternal",
 			"Divine",
 		},
-		CHRISTMAS_BIOMES = {
-			"Nutcracker Kingdom",
-			"Candycane Forest",
-			"Christmas Village",
-			"Krampus Castle",
-		},
 	},
 }
 

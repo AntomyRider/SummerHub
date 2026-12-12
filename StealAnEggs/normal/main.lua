@@ -111,7 +111,7 @@ config.runAutoStart({
 	autoBuyTrail = shop.startBuyTrailLoop,
 	autoClaimRewards = utils.startClaimRewardsLoop,
 	autoSnowStorm = events.startSnowStormLoop,
-	autoChristmasMonsters = events.startChristmasLoop,
+	autoFarmBell = events.startAutoFarmBellLoop,
 	fpsCapEnabled = setting.applyFpsCap,
 	performanceBoost = setting.startPerformanceBoost,
 	hideEggEffects = setting.startHideEggEffects,

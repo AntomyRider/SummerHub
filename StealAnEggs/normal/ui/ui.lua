@@ -219,24 +219,14 @@ return function(services, config, home, shop, utils, status, setting, events)
 		end,
 	})
 
-	local autoChristmasMonsters = christmasSection:addToggle("autoChristmasMonsters", {
-		title = "Auto Christmas Monsters",
-		description = "Enter Christmas World, patrol biomes, and fight monsters while rapidly swapping Bats & Swords.",
-		default = config.get("autoChristmasMonsters", false),
+	local autoFarmBell = christmasSection:addToggle("autoFarmBell", {
+		title = "Auto Farm Bell",
+		description = "Enter Christmas World, patrol unlocked biomes, and fight monsters to farm Cursed Bells while rapidly swapping Bats & Swords.",
+		default = config.get("autoFarmBell", false),
 		callback = function(state)
-			if events and type(events.setAutoChristmasMonsters) == "function" then
-				events.setAutoChristmasMonsters(state)
+			if events and type(events.setAutoFarmBell) == "function" then
+				events.setAutoFarmBell(state)
 			end
-		end,
-	})
-
-	local christmasBiomes = christmasSection:addDropdown("christmasBiomes", {
-		title = "Select Christmas Biomes",
-		values = services.Constants.CHRISTMAS_BIOMES,
-		default = config.get("christmasBiomes", {}),
-		multi = true,
-		callback = function(selectedMap)
-			config.save("christmasBiomes", selectedMapToList(selectedMap))
 		end,
 	})
 
@@ -342,8 +332,7 @@ return function(services, config, home, shop, utils, status, setting, events)
 			autoBuyTrail = autoBuyTrail,
 			autoClaimRewards = autoClaimRewards,
 			autoSnowStorm = autoSnowStorm,
-			autoChristmasMonsters = autoChristmasMonsters,
-			christmasBiomes = christmasBiomes,
+			autoFarmBell = autoFarmBell,
 			fpsCapEnabled = fpsCapEnabled,
 			fpsCap = fpsCap,
 			performanceBoost = performanceBoost,

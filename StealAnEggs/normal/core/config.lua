@@ -22,8 +22,7 @@ return function(services)
 		autoBuyTrail = false,
 		autoClaimRewards = false,
 		autoSnowStorm = false,
-		autoChristmasMonsters = false,
-		christmasBiomes = {},
+		autoFarmBell = false,
 		sellRank = {},
 		rank = {},
 	}
