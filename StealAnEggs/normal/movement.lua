@@ -9,16 +9,6 @@ return function(services, helper)
 	local moveConn = nil
 	local moveToken = 0
 
-	local function isHumanoidRecovering(humanoid)
-		if not humanoid or humanoid.Health <= 0 or humanoid.PlatformStand then
-			return true
-		end
-		local state = humanoid:GetState()
-		return state == Enum.HumanoidStateType.Ragdoll
-			or state == Enum.HumanoidStateType.Physics
-			or state == Enum.HumanoidStateType.FallingDown
-	end
-
 	local Movement = {}
 
 	function Movement.getMySpeed()
@@ -121,61 +111,6 @@ return function(services, helper)
 		end
 	end
 
-	function Movement.facePosition(pos)
-		local targetPos = Movement.resolvePath(pos)
-		if not targetPos then
-			return false
-		end
-
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or not root or root.Anchored or isHumanoidRecovering(humanoid) then
-			return false
-		end
-
-		local dx = targetPos.X - root.Position.X
-		local dz = targetPos.Z - root.Position.Z
-		if dx * dx + dz * dz > 0.01 then
-			root.CFrame = CFrame.lookAt(root.Position, Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
-		end
-		return true
-	end
-
-	function Movement.launchToward(pos, maxSpeed)
-		local targetPos = Movement.resolvePath(pos)
-		if not targetPos then
-			return false
-		end
-
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or not root or root.Anchored or isHumanoidRecovering(humanoid) then
-			return false
-		end
-
-		local delta = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
-		if delta.Magnitude <= 0.05 then
-			return false
-		end
-
-		local dir = delta.Unit
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
-
-		local speed = humanoid.WalkSpeed
-		if type(maxSpeed) == "number" and maxSpeed > 0 then
-			speed = math.min(speed, maxSpeed)
-		end
-
-		if root.AssemblyMass < math.huge then
-			root.AssemblyLinearVelocity = Vector3.new(dir.X * speed, root.AssemblyLinearVelocity.Y, dir.Z * speed)
-		end
-
-		humanoid:MoveTo(targetPos)
-		return true
-	end
-
 	function Movement.moveTo(target, stopRadius, snap, onArrived, options)
 		local pos = Movement.resolvePath(target)
 		if not pos then
@@ -194,19 +129,14 @@ return function(services, helper)
 			snap = true
 		end
 
-		local hasOptions = type(options) == "table"
-		local isDynamic = type(target) == "function" or (hasOptions and options.dynamic == true)
-		local canArriveFn = hasOptions and options.canArrive or nil
-		local noStop = hasOptions and options.noStop == true
-		local fastLaunch = hasOptions and options.fastLaunch == true
-		local maxLaunchSpeed = hasOptions and options.maxLaunchSpeed or nil
-		local arriveCheck = hasOptions and options.arriveCheck or nil
+		local isDynamic = type(target) == "function" or (type(options) == "table" and options.dynamic == true)
+		local canArriveFn = type(options) == "table" and options.canArrive or nil
 
 		local function shouldDodgeTraps()
 			if not helper then
 				return false
 			end
-			if hasOptions and options.dodgeTraps ~= nil then
+			if type(options) == "table" and options.dodgeTraps ~= nil then
 				return options.dodgeTraps == true
 			end
 			return Movement.isCarryingEgg()
@@ -222,27 +152,6 @@ return function(services, helper)
 			return targetPos
 		end
 
-		local function finishArrival(snapPos)
-			if noStop then
-				moveToken += 1
-				if moveConn then
-					moveConn:Disconnect()
-					moveConn = nil
-				end
-				if snapPos then
-					root.CFrame = CFrame.new(snapPos.X, root.Position.Y, snapPos.Z) * root.CFrame.Rotation
-					if not root.Anchored then
-						root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
-					end
-				end
-			else
-				Movement.stopMove(snapPos)
-			end
-			if onArrived then
-				task.spawn(onArrived)
-			end
-		end
-
 		moveToken += 1
 		local myToken = moveToken
 		if moveConn then
@@ -256,29 +165,19 @@ return function(services, helper)
 		end
 
 		local initialCanArrive = (canArriveFn == nil) or (canArriveFn() == true)
-		if initialCanArrive then
-			if arriveCheck then
-				local okArr, overrideSnap = arriveCheck(root.Position, pos, getFlatDist(pos), 0)
-				if okArr then
-					finishArrival(overrideSnap or resolveSafeSnap(pos))
-					return true
-				end
-			elseif getFlatDist(pos) <= stopRadius then
-				finishArrival(resolveSafeSnap(pos))
-				return true
+		if initialCanArrive and getFlatDist(pos) <= stopRadius then
+			Movement.stopMove(resolveSafeSnap(pos))
+			if onArrived then
+				task.spawn(onArrived)
 			end
+			return true
 		end
 
 		local initialMovePos = pos
 		if shouldDodgeTraps() then
 			initialMovePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
 		end
-		if fastLaunch then
-			Movement.launchToward(initialMovePos, maxLaunchSpeed)
-		else
-			humanoid:MoveTo(initialMovePos)
-		end
-		local launchUntil = fastLaunch and (os.clock() + 0.15) or 0
+		humanoid:MoveTo(initialMovePos)
 
 		moveConn = RunService.Heartbeat:Connect(function(dt)
 			if moveToken ~= myToken then
@@ -301,37 +200,17 @@ return function(services, helper)
 			local dist = getFlatDist(pos)
 			local nextStep = humanoid.WalkSpeed * math.clamp(dt, 1 / 60, 0.1) * 1.2
 			local canArrive = (canArriveFn == nil) or (canArriveFn() == true)
-			if canArrive then
-				if arriveCheck then
-					local okArr, overrideSnap = arriveCheck(root.Position, pos, dist, nextStep)
-					if okArr then
-						finishArrival(overrideSnap or resolveSafeSnap(pos))
-						return
-					end
-				elseif dist <= math.max(stopRadius, nextStep) then
-					finishArrival(resolveSafeSnap(pos))
-					return
+			if canArrive and dist <= math.max(stopRadius, nextStep) then
+				Movement.stopMove(resolveSafeSnap(pos))
+				if onArrived then
+					task.spawn(onArrived)
 				end
+				return
 			end
 
 			local movePos = pos
 			if shouldDodgeTraps() then
 				movePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
-			end
-			if fastLaunch and os.clock() < launchUntil and not root.Anchored and not isHumanoidRecovering(humanoid) and root.AssemblyMass < math.huge then
-				local flatDelta = Vector3.new(movePos.X - root.Position.X, 0, movePos.Z - root.Position.Z)
-				if flatDelta.Magnitude > 0.05 then
-					local dir = flatDelta.Unit
-					local vel = root.AssemblyLinearVelocity
-					local targetSpeed = (type(maxLaunchSpeed) == "number" and maxLaunchSpeed > 0)
-						and math.min(humanoid.WalkSpeed, maxLaunchSpeed)
-						or humanoid.WalkSpeed
-					local grounded = humanoid.FloorMaterial ~= Enum.Material.Air or math.abs(vel.Y) < 5
-					local proj = vel.X * dir.X + vel.Z * dir.Z
-					if grounded and proj < targetSpeed * 0.85 then
-						root.AssemblyLinearVelocity = Vector3.new(dir.X * targetSpeed, vel.Y, dir.Z * targetSpeed)
-					end
-				end
 			end
 			humanoid:MoveTo(movePos)
 		end)
@@ -360,7 +239,7 @@ return function(services, helper)
 				Movement.stopMove()
 				return false
 			end
-			RunService.Heartbeat:Wait()
+			task.wait(0.05)
 		end
 
 		return arrived
@@ -406,25 +285,6 @@ return function(services, helper)
 		local world = workspace:FindFirstChild("World")
 		local areas = world and world:FindFirstChild("Areas")
 		return areas and areas:FindFirstChild("StartArea") or nil
-	end
-
-	function Movement.getNearestStartAreaPos(fromPos)
-		local startArea = Movement.getStartArea()
-		if not startArea then
-			return nil
-		end
-
-		local saCF = startArea:GetPivot()
-		local resolvedFrom = fromPos and Movement.resolvePath(fromPos) or nil
-		if not resolvedFrom then
-			return saCF.Position
-		end
-
-		local saSize = startArea:IsA("BasePart") and startArea.Size or startArea:GetExtentsSize()
-		local rel = saCF:PointToObjectSpace(resolvedFrom)
-		local halfSpan = math.max(0, saSize.X * 0.5 - 8)
-		local clampedX = math.clamp(rel.X, -halfSpan, halfSpan)
-		return (saCF * CFrame.new(clampedX, 0, 0)).Position
 	end
 
 	function Movement.isInGuardAreas()

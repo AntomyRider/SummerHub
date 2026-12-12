@@ -48,7 +48,6 @@ local Services = {
 		areasData = require(data:WaitForChild("Areas")),
 		guardsData = require(data:WaitForChild("Guards")),
 		eggRecords = require(util:WaitForChild("EggRecords")),
-		areaEggSlotIdentity = util:FindFirstChild("AreaEggSlotIdentity") and require(util.AreaEggSlotIdentity) or nil,
 		gameplayBalance = require(flags:WaitForChild("GameplayBalance")),
 		speedProjection = require(client:WaitForChild("SpeedPowerProjection")),
 		treadmillUtil = require(util:WaitForChild("TreadmillUtil")),

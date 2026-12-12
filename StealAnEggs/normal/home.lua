@@ -1,6 +1,5 @@
 return function(services, config, movement, helper)
 	local player = services.Player
-	local RunService = services.RunService
 	local stealRemote = services.Remotes.steal
 	local exitTreadmillRemote = services.Remotes.exitTreadmill
 
@@ -9,7 +8,6 @@ return function(services, config, movement, helper)
 	local areasData = services.Modules.areasData
 	local guardsData = services.Modules.guardsData
 	local eggRecords = services.Modules.eggRecords
-	local areaEggSlotIdentity = services.Modules.areaEggSlotIdentity
 	local gameplayBalance = services.Modules.gameplayBalance
 	local placedEggRenderer = services.Modules.placedEggRenderer
 
@@ -529,96 +527,6 @@ return function(services, config, movement, helper)
 	end
 
 	-- Steal Egg
-	local function buildCarryPayload(eggId)
-		local slotKey = nil
-		if areaEggSlotIdentity and areaEggSlotIdentity.LooksLikeFirstAreaUid(eggId) then
-			local rec = eggState.ReadFieldEgg(eggId)
-			if rec and rec.AreaId and rec.NestId then
-				slotKey = areaEggSlotIdentity.SlotKey(rec.AreaId, rec.NestId)
-			end
-		end
-		return { Uid = eggId, FirstAreaSlotKey = slotKey }
-	end
-
-	local function computePickupPoint(eggPos, exitPos, rec)
-		local safeDir = Vector3.new(-1, 0, 0)
-		if exitPos then
-			local flatDelta = Vector3.new(exitPos.X - eggPos.X, 0, exitPos.Z - eggPos.Z)
-			if flatDelta.Magnitude > 0.05 then
-				safeDir = flatDelta.Unit
-			end
-		end
-
-		local eggHalfRadius = (rec and typeof(rec.BoundsSize) == "Vector3")
-			and (math.max(rec.BoundsSize.X, rec.BoundsSize.Z) * 0.5)
-			or 0
-		local standOffset = math.clamp(4.6 + eggHalfRadius * 0.35, 4.6, 6.2)
-		return eggPos + safeDir * standOffset, safeDir, standOffset
-	end
-
-	local function invokeCarryFast(eggId, escapePos, cancelled)
-		local payload = buildCarryPayload(eggId)
-
-		if escapePos then
-			movement.facePosition(escapePos)
-		end
-
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		if root and not root.Anchored and root.AssemblyMass < math.huge then
-			root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
-		end
-
-		local carryStateConfirmed = movement.isCarryingEgg()
-		local invokeDone = false
-		local invokeOk = false
-		local invokeReason = nil
-
-		local carryConn = nil
-		if not carryStateConfirmed and eggState.CarryChanged and typeof(eggState.CarryChanged.Connect) == "function" then
-			carryConn = eggState.CarryChanged:Connect(function(state)
-				if type(state) == "table" and state.IsCarrying == true then
-					carryStateConfirmed = true
-				end
-			end)
-		end
-
-		task.spawn(function()
-			local okCall, okRes, reason = pcall(function()
-				return stealRemote:InvokeServer(payload)
-			end)
-			invokeOk = okCall and (okRes == true)
-			if not okCall then
-				invokeReason = tostring(okRes)
-			elseif type(reason) == "string" then
-				invokeReason = reason
-			end
-			invokeDone = true
-		end)
-
-		local deadline = os.clock() + 0.8
-		while os.clock() < deadline do
-			if movement.isCarryingEgg() then
-				carryStateConfirmed = true
-			end
-			if carryStateConfirmed or invokeDone or (cancelled and cancelled()) then
-				break
-			end
-			RunService.Heartbeat:Wait()
-		end
-
-		if carryConn then
-			carryConn:Disconnect()
-			carryConn = nil
-		end
-
-		if movement.isCarryingEgg() then
-			carryStateConfirmed = true
-		end
-
-		return (carryStateConfirmed or invokeOk), carryStateConfirmed, invokeReason
-	end
-
 	function Home.stealEgg(runId)
 		local function cancelled()
 			return runId ~= stealRunId or not config.get("autoStealEgg", false)
@@ -628,16 +536,10 @@ return function(services, config, movement, helper)
 
 		if movement.isCarryingEgg() then
 			services.setTask("Delivering Egg", "Returning to safe zone")
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			local exitTarget = movement.getNearestStartAreaPos(root and root.Position) or startArea
-			if exitTarget then
-				movement.moveToAndWait(exitTarget, 6, false, function()
+			if startArea then
+				movement.moveToAndWait(startArea, 6, true, function()
 					return cancelled() or not movement.isCarryingEgg()
-				end, 30, {
-					noStop = true,
-					dodgeTraps = true,
-					fastLaunch = true,
-				})
+				end, 30)
 			end
 			if not cancelled() and movement.isCarryingEgg() then
 				movement.returnHome(true, cancelled)
@@ -664,68 +566,26 @@ return function(services, config, movement, helper)
 		end
 
 		if startArea and not movement.isInGuardAreas() then
-			local entryPos = movement.getNearestStartAreaPos(target.position) or startArea
-			local atStart = movement.moveToAndWait(entryPos, 6, false, cancelled, 20, { noStop = true })
+			local atStart = movement.moveToAndWait(startArea, 6, true, cancelled, 20)
 			if not atStart or cancelled() then
 				return false
 			end
 		end
 
-		local function getLiveEggInfo()
-			if helper then
-				local info = helper.trackEgg(target.eggId)
-				return info and info.position or nil, info ~= nil and info.stealable == true, info and info.record or nil
-			end
-			local rec = eggState.ReadFieldEgg(target.eggId)
-			if type(rec) ~= "table" then
-				return nil, false, nil
-			end
-			local pos = typeof(rec.BottomCFrame) == "CFrame" and rec.BottomCFrame.Position or nil
-			local stealable = (rec.State == "Slot" or rec.State == "Dropped")
-			return pos, stealable, rec
-		end
+		local eggTarget = helper and function()
+			return helper.getEggPosition(target.eggId)
+		end or target
 
-		local startAreaPos = startArea and startArea:GetPivot().Position or nil
-		local function resolveExitPos(fromPos)
-			return movement.getNearestStartAreaPos(fromPos) or startAreaPos
-		end
-
-		local function eggStandTarget()
-			local eggPos, _, rec = getLiveEggInfo()
-			if not eggPos then
-				return nil
-			end
-			local exitPos = resolveExitPos(eggPos)
-			if not exitPos then
-				return eggPos
-			end
-			local standPos = computePickupPoint(eggPos, exitPos, rec)
-			return standPos
-		end
-
-		local moveOptions = {
+		local moveOptions = helper and {
 			dynamic = true,
 			dodgeTraps = false,
-			noStop = true,
 			canArrive = function()
-				local _, stealable = getLiveEggInfo()
-				return stealable
+				local info = helper.trackEgg(target.eggId)
+				return info ~= nil and info.stealable
 			end,
-			arriveCheck = function(rootPos, standPos, distToStand, nextStep)
-				local eggPos = getLiveEggInfo()
-				local refPos = eggPos or standPos
-				local distToEgg = Vector3.new(refPos.X - rootPos.X, 0, refPos.Z - rootPos.Z).Magnitude
-				if distToEgg <= 7.2 then
-					return true, nil
-				end
-				if distToStand <= math.max(1.8, nextStep) then
-					return true, standPos
-				end
-				return false, nil
-			end,
-		}
+		} or nil
 
-		local arrived = movement.moveToAndWait(eggStandTarget, 1.8, false, function()
+		local arrived = movement.moveToAndWait(eggTarget, 1, true, function()
 			if cancelled() or movement.isCarryingEgg() then
 				return true
 			end
@@ -738,95 +598,32 @@ return function(services, config, movement, helper)
 		if cancelled() then
 			return false
 		end
-		if not arrived and not movement.isCarryingEgg() then
+		if not arrived then
 			return true
 		end
 
-		local carrySpeed = target.speedInfo and target.speedInfo.carrySpeed or nil
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local rootPos = root and root.Position or target.position
-		local exitPos = resolveExitPos(rootPos) or startArea
-		local escapeAim = (helper and exitPos and typeof(exitPos) == "Vector3")
-			and helper.getDodgePosition(rootPos, exitPos, carrySpeed)
-			or exitPos
+		pcall(function()
+			stealRemote:InvokeServer({ Uid = target.eggId })
+		end)
 
-		local grabbed, sawCarryTrue = false, false
-		if movement.isCarryingEgg() then
-			grabbed = true
-			sawCarryTrue = true
-		else
-			grabbed, sawCarryTrue = invokeCarryFast(target.eggId, escapeAim, cancelled)
-			if not grabbed and not cancelled() then
-				local eggPos, stillStealable = getLiveEggInfo()
-				if stillStealable and eggPos then
-					local closeExit = resolveExitPos(eggPos)
-					local _, safeDir = computePickupPoint(eggPos, closeExit, nil)
-					local closerPos = eggPos + safeDir * 2.0
-					local closerArrived = movement.moveToAndWait(closerPos, 1.5, true, function()
-						if cancelled() or movement.isCarryingEgg() then
-							return true
-						end
-						local _, okSteal = getLiveEggInfo()
-						return not okSteal
-					end, 1.5, { dodgeTraps = false })
-
-					if cancelled() then
-						return false
-					end
-					if closerArrived or movement.isCarryingEgg() then
-						if movement.isCarryingEgg() then
-							grabbed = true
-							sawCarryTrue = true
-						else
-							root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-							rootPos = root and root.Position or closerPos
-							exitPos = resolveExitPos(rootPos) or startArea
-							escapeAim = (helper and exitPos and typeof(exitPos) == "Vector3")
-								and helper.getDodgePosition(rootPos, exitPos, carrySpeed)
-								or exitPos
-							grabbed, sawCarryTrue = invokeCarryFast(target.eggId, escapeAim, cancelled)
-						end
-					end
-				end
-			end
-		end
-
-		if cancelled() then
-			return false
-		end
-		if not grabbed then
-			if movement.isInGuardAreas() then
-				movement.waitUntilStanding(cancelled)
-			end
-			return true
-		end
-
-		root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		rootPos = root and root.Position or target.position
-		exitPos = resolveExitPos(rootPos) or startArea
-
-		if exitPos then
-			services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
-			local escapeStartedAt = os.clock()
-			movement.moveToAndWait(exitPos, 6, false, function()
-				local carryingNow = movement.isCarryingEgg()
-				if carryingNow then
-					sawCarryTrue = true
-				end
-				if cancelled() then
-					return true
-				end
-				if not carryingNow and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.45) then
-					return true
-				end
+		local grabDeadline = os.clock() + 0.5
+		while not movement.isCarryingEgg() and os.clock() < grabDeadline do
+			if cancelled() then
 				return false
-			end, 30, {
-				noStop = true,
-				dodgeTraps = true,
-				fastLaunch = true,
-				maxLaunchSpeed = carrySpeed,
-			})
+			end
+			task.wait(0.05)
+		end
+
+		if not movement.isCarryingEgg() then
+			movement.waitUntilStanding(cancelled)
+			return true
+		end
+
+		if startArea then
+			services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
+			movement.moveToAndWait(startArea, 6, true, function()
+				return cancelled() or not movement.isCarryingEgg()
+			end, 30)
 		end
 
 		if not movement.isCarryingEgg() then
