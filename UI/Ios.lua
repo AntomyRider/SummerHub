@@ -960,39 +960,147 @@ function manualUI:createWindow(props)
 	-- Restore Pill (shown when minimized)
 	local restorePill = Instance.new("TextButton")
 	restorePill.Name = "RestorePill"
-	restorePill.Size = UDim2.fromOffset(148, 32)
+	restorePill.AutomaticSize = Enum.AutomaticSize.X
+	restorePill.Size = UDim2.new(0, 0, 0, 36)
 	restorePill.AnchorPoint = Vector2.new(0.5, 0.5)
-	restorePill.Position = UDim2.fromScale(0.5, 0.25)
+	restorePill.Position = UDim2.new(0.5, 0, 0, 36)
 	restorePill.BackgroundColor3 = Color3.fromRGB(36, 38, 48)
 	restorePill.BackgroundTransparency = 0.18
 	restorePill.BorderSizePixel = 0
 	restorePill.AutoButtonColor = false
+	restorePill.ClipsDescendants = false
 	restorePill.Visible = false
 	restorePill.Text = ""
 	restorePill.Parent = screenGui
-	createCorner(restorePill, 16)
+	createCorner(restorePill, 18)
 	local restoreStroke = createStroke(restorePill, Color3.fromRGB(148, 156, 182), 1)
 	restoreStroke.Transparency = 0.62
 
+	local pillPad = Instance.new("UIPadding")
+	pillPad.PaddingLeft = UDim.new(0, 12)
+	pillPad.PaddingRight = UDim.new(0, 14)
+	pillPad.Parent = restorePill
+
+	local pillLayout = Instance.new("UIListLayout")
+	pillLayout.FillDirection = Enum.FillDirection.Horizontal
+	pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	pillLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	pillLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	pillLayout.Padding = UDim.new(0, 8)
+	pillLayout.Parent = restorePill
+
+	local pillDotWrap = Instance.new("Frame")
+	pillDotWrap.Name = "PingWrap"
+	pillDotWrap.Size = UDim2.fromOffset(14, 14)
+	pillDotWrap.BackgroundTransparency = 1
+	pillDotWrap.ClipsDescendants = false
+	pillDotWrap.LayoutOrder = 1
+	pillDotWrap.Parent = restorePill
+
+	local pillPingRing = Instance.new("Frame")
+	pillPingRing.Name = "PingRing"
+	pillPingRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	pillPingRing.Position = UDim2.fromScale(0.5, 0.5)
+	pillPingRing.Size = UDim2.fromOffset(8, 8)
+	pillPingRing.BackgroundColor3 = Color3.fromRGB(48, 209, 88)
+	pillPingRing.BackgroundTransparency = 0.25
+	pillPingRing.BorderSizePixel = 0
+	pillPingRing.ZIndex = 1
+	pillPingRing.Parent = pillDotWrap
+	createCorner(pillPingRing, 999)
+
 	local pillDot = Instance.new("Frame")
+	pillDot.Name = "Dot"
+	pillDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	pillDot.Position = UDim2.fromScale(0.5, 0.5)
 	pillDot.Size = UDim2.fromOffset(8, 8)
-	pillDot.Position = UDim2.new(0, 12, 0.5, -4)
-	pillDot.BackgroundColor3 = theme.accent
+	pillDot.BackgroundColor3 = Color3.fromRGB(48, 209, 88)
 	pillDot.BorderSizePixel = 0
-	pillDot.Parent = restorePill
-	createCorner(pillDot, 4)
+	pillDot.ZIndex = 2
+	pillDot.Parent = pillDotWrap
+	createCorner(pillDot, 999)
+
+	local pillPingTween = nil
+	local function stopPillPing()
+		if pillPingTween then
+			pcall(function()
+				pillPingTween:Cancel()
+			end)
+			pillPingTween = nil
+		end
+		pillPingRing.Size = UDim2.fromOffset(8, 8)
+		pillPingRing.BackgroundTransparency = 0.25
+	end
+
+	local function startPillPing()
+		stopPillPing()
+		if destroyed or not restorePill.Visible then
+			return
+		end
+		pillPingTween = tweenService:Create(
+			pillPingRing,
+			TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, 0.25),
+			{
+				Size = UDim2.fromOffset(18, 18),
+				BackgroundTransparency = 1,
+			}
+		)
+		pillPingTween:Play()
+	end
+
+	local pillIconWrap = Instance.new("Frame")
+	pillIconWrap.Name = "IconWrap"
+	pillIconWrap.Size = UDim2.fromOffset(20, 20)
+	pillIconWrap.BackgroundTransparency = 1
+	pillIconWrap.BorderSizePixel = 0
+	pillIconWrap.ClipsDescendants = true
+	pillIconWrap.LayoutOrder = 2
+	pillIconWrap.Parent = restorePill
+	createCorner(pillIconWrap, 6)
+
+	local pillIconImg = Instance.new("ImageLabel")
+	pillIconImg.Name = "Icon"
+	pillIconImg.Size = UDim2.fromScale(1, 1)
+	pillIconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+	pillIconImg.Position = UDim2.fromScale(0.5, 0.5)
+	pillIconImg.BackgroundTransparency = 1
+	pillIconImg.BorderSizePixel = 0
+	pillIconImg.ScaleType = Enum.ScaleType.Fit
+	pillIconImg.Visible = false
+	pillIconImg.Parent = pillIconWrap
+
+	local pillIconTxt = Instance.new("TextLabel")
+	pillIconTxt.Name = "IconText"
+	pillIconTxt.Size = UDim2.fromScale(1, 1)
+	pillIconTxt.BackgroundTransparency = 1
+	pillIconTxt.Text = ""
+	pillIconTxt.TextColor3 = theme.accent
+	pillIconTxt.TextSize = 12
+	pillIconTxt.FontFace = fonts.semiBold
+	pillIconTxt.Visible = false
+	pillIconTxt.Parent = pillIconWrap
 
 	local pillLbl = Instance.new("TextLabel")
-	pillLbl.Size = UDim2.new(1, -30, 1, 0)
-	pillLbl.Position = UDim2.fromOffset(26, 0)
+	pillLbl.Name = "Title"
+	pillLbl.AutomaticSize = Enum.AutomaticSize.X
+	pillLbl.Size = UDim2.new(0, 0, 1, 0)
 	pillLbl.BackgroundTransparency = 1
 	pillLbl.Text = windowTitle
 	pillLbl.TextColor3 = theme.text
-	pillLbl.TextSize = 12
+	pillLbl.TextSize = 13
 	pillLbl.FontFace = fonts.semiBold
 	pillLbl.TextXAlignment = Enum.TextXAlignment.Left
-	pillLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	pillLbl.LayoutOrder = 3
 	pillLbl.Parent = restorePill
+
+	track(restorePill.MouseEnter:Connect(function()
+		tweenObj(restorePill, 0.14, { BackgroundTransparency = 0.08 })
+		tweenObj(restoreStroke, 0.14, { Transparency = 0.35 })
+	end))
+	track(restorePill.MouseLeave:Connect(function()
+		tweenObj(restorePill, 0.14, { BackgroundTransparency = 0.18 })
+		tweenObj(restoreStroke, 0.14, { Transparency = 0.62 })
+	end))
 
 	-- Floating Popover Overlay Layer (keeps dropdowns from stretching rows/cards)
 	local overlayLayer = Instance.new("Frame")
@@ -1190,7 +1298,74 @@ function manualUI:createWindow(props)
 		subLabel.Visible = hasSub
 	end
 
+	local function applyPillIcon(iconProp, iconColorProp)
+		if iconProp == false or iconProp == "" then
+			pillIconWrap.Visible = false
+			return
+		end
+
+		pillIconWrap.Visible = true
+		local customTint = typeof(iconColorProp) == "Color3" and iconColorProp or nil
+
+		local function setFullBleedPillImage(imgStr)
+			pillIconTxt.Visible = false
+			pillIconImg.Visible = true
+			pillIconImg.AnchorPoint = Vector2.new(0, 0)
+			pillIconImg.Position = UDim2.fromScale(0, 0)
+			pillIconImg.Size = UDim2.fromScale(1, 1)
+			pillIconImg.Image = imgStr
+			pillIconImg.ImageRectOffset = Vector2.zero
+			pillIconImg.ImageRectSize = Vector2.zero
+			pillIconImg.ImageColor3 = Color3.fromRGB(255, 255, 255)
+		end
+
+		if iconProp == nil then
+			setFullBleedPillImage("rbxthumb://type=Asset&id=" .. brandIconId .. "&w=150&h=150")
+			return
+		end
+
+		if type(iconProp) == "number" then
+			setFullBleedPillImage("rbxthumb://type=Asset&id=" .. tostring(math.floor(iconProp)) .. "&w=150&h=150")
+			return
+		end
+
+		if type(iconProp) == "string" then
+			local trimmed = iconProp:gsub("^%s+", ""):gsub("%s+$", "")
+			local lowerTrim = string.lower(trimmed)
+			if trimmed:match("^%d+$") then
+				setFullBleedPillImage("rbxthumb://type=Asset&id=" .. trimmed .. "&w=150&h=150")
+				return
+			elseif lowerTrim:sub(1, 13) == "rbxassetid://"
+				or lowerTrim:sub(1, 11) == "rbxthumb://"
+				or lowerTrim:sub(1, 11) == "rbxasset://"
+				or lowerTrim:sub(1, 7) == "http://"
+				or lowerTrim:sub(1, 8) == "https://" then
+				setFullBleedPillImage(trimmed)
+				return
+			end
+		end
+
+		local iconData = resolveIconData(iconProp)
+		if iconData then
+			pillIconTxt.Visible = false
+			pillIconImg.Visible = true
+			pillIconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+			pillIconImg.Position = UDim2.fromScale(0.5, 0.5)
+			pillIconImg.Size = UDim2.fromOffset(16, 16)
+			pillIconImg.Image = iconData.image
+			pillIconImg.ImageRectOffset = iconData.imageRectOffset or Vector2.zero
+			pillIconImg.ImageRectSize = iconData.imageRectSize or Vector2.zero
+			pillIconImg.ImageColor3 = resolveIconColor(iconProp, customTint, theme.accent)
+		else
+			pillIconImg.Visible = false
+			pillIconTxt.Visible = true
+			pillIconTxt.Text = tostring(iconProp)
+			pillIconTxt.TextColor3 = customTint or theme.accent
+		end
+	end
+
 	local function applyBrandIcon(iconProp, iconColorProp)
+		applyPillIcon(iconProp, iconColorProp)
 		if iconProp == false or iconProp == "" then
 			brandLogoFrame.Visible = false
 			updateBrandLayout()
@@ -1567,6 +1742,7 @@ function manualUI:createWindow(props)
 		end
 		main.Visible = true
 		restorePill.Visible = false
+		stopPillPing()
 		mainScale.Scale = 0.93
 		main.Position = UDim2.new(0.5, 0, 0.5, 14)
 		local popInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1581,6 +1757,7 @@ function manualUI:createWindow(props)
 		introActive = true
 		main.Visible = false
 		restorePill.Visible = false
+		stopPillPing()
 
 		local introCard = Instance.new("Frame")
 		introCard.Name = "SignatureIntro"
@@ -1827,11 +2004,13 @@ function manualUI:createWindow(props)
 		if visible then
 			main.Visible = true
 			restorePill.Visible = false
+			stopPillPing()
 			mainScale.Scale = 0.95
 			tweenObj(mainScale, 0.18, { Scale = 1 })
 		else
 			main.Visible = false
 			restorePill.Visible = true
+			startPillPing()
 		end
 	end
 
@@ -2203,6 +2382,7 @@ function manualUI:createWindow(props)
 			return
 		end
 		destroyed = true
+		stopPillPing()
 		if type(cancelIntro) == "function" then
 			cancelIntro()
 		end
@@ -2253,6 +2433,7 @@ function manualUI:createWindow(props)
 	track(screenGui.Destroying:Connect(function()
 		if not destroyed then
 			destroyed = true
+			stopPillPing()
 			for _, conn in ipairs(connections) do
 				pcall(function()
 					conn:Disconnect()
