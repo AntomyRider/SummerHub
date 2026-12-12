@@ -22,6 +22,8 @@ local MODULE_FILES = {
 	"tabs/utils/index.lua",
 	"tabs/utils/pets.lua",
 	"tabs/utils/rewards.lua",
+	"tabs/events/index.lua",
+	"tabs/events/snowstorm.lua",
 	"tabs/setting/index.lua",
 	"tabs/setting/effects.lua",
 	"tabs/setting/performance.lua",
@@ -86,9 +88,10 @@ local movement = import("core/movement.lua")(services, helper)
 local home = import("tabs/home/index.lua")(services, config, movement, helper, import)
 local shop = import("tabs/shop/index.lua")(services, config, import)
 local utils = import("tabs/utils/index.lua")(services, config, import)
+local events = import("tabs/events/index.lua")(services, config, movement, helper, home, import)
 local status = import("ui/status.lua")(services, movement)
 local setting = import("tabs/setting/index.lua")(services, config, import)
-local ui = import("ui/ui.lua")(services, config, home, shop, utils, status, setting)
+local ui = import("ui/ui.lua")(services, config, home, shop, utils, status, setting, events)
 
 if ui and type(ui.waitReady) == "function" then
 	ui.waitReady(10)
@@ -104,6 +107,7 @@ config.runAutoStart({
 	autoUpgradeTreadmill = shop.startUpgradeTreadmillLoop,
 	autoBuyTrail = shop.startBuyTrailLoop,
 	autoClaimRewards = utils.startClaimRewardsLoop,
+	autoSnowStorm = events.startSnowStormLoop,
 	fpsCapEnabled = setting.applyFpsCap,
 	performanceBoost = setting.startPerformanceBoost,
 	hideEggEffects = setting.startHideEggEffects,
@@ -123,6 +127,7 @@ return {
 	home = home,
 	shop = shop,
 	utils = utils,
+	events = events,
 	status = status,
 	setting = setting,
 	ui = ui,

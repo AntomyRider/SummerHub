@@ -13,10 +13,13 @@ return function(services, config, movement, helper, import)
 
 	local function syncActiveHighlight()
 		if helper and type(helper.setPlayerHighlight) == "function" then
-			local active = config.get("autoStealEgg", false) or config.get("autoTraining", false)
+			local active = config.get("autoStealEgg", false)
+				or config.get("autoTraining", false)
+				or config.get("autoSnowStorm", false)
 			helper.setPlayerHighlight(active)
 		end
 	end
+	Home.syncActiveHighlight = syncActiveHighlight
 
 	function Home.getAreaMinSpeed(areaId)
 		local cfg = areasData.Directory[areaId]

@@ -173,11 +173,16 @@ return function(ctx)
 
 		task.spawn(function()
 			while placementRunId == myRunId and config.get("autoPlacement", false) do
-				local stealOn = config.get("autoStealEgg", false)
-				local placedNow = Home.placements(myRunId, not stealOn)
+				if services.State.inSnowStorm ~= true then
+					local stealOn = config.get("autoStealEgg", false)
+					local hasPendingSteal = stealOn and (Home.findBestTargetEgg() ~= nil)
+					if not hasPendingSteal then
+						local placedNow = Home.placements(myRunId, not stealOn)
 
-				if placedNow > 0 and not stealOn and config.get("autoTraining", false) then
-					Home.training()
+						if placedNow > 0 and not stealOn and config.get("autoTraining", false) then
+							Home.training()
+						end
+					end
 				end
 
 				task.wait(2)

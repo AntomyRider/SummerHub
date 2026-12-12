@@ -21,6 +21,7 @@ return function(services)
 		blackScreen = false,
 		autoBuyTrail = false,
 		autoClaimRewards = false,
+		autoSnowStorm = false,
 		sellRank = {},
 		rank = {},
 	}

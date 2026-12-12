@@ -327,13 +327,16 @@ return function(ctx)
 
 				if not humanoid or humanoid.Health <= 0 then
 					task.wait(0.5)
+				elseif services.State.inSnowStorm == true then
+					task.wait(0.5)
 				else
 					local didSteal = Home.stealEgg(myRunId)
 					if stealRunId ~= myRunId or not config.get("autoStealEgg", false) then
 						break
 					end
 
-					if config.get("autoPlacement", false) and not movement.isInGuardAreas() and not movement.isCarryingEgg() then
+					local hasMoreEggs = Home.findBestTargetEgg() ~= nil
+					if not hasMoreEggs and config.get("autoPlacement", false) and not movement.isInGuardAreas() and not movement.isCarryingEgg() then
 						Home.placements(nil, true)
 						if stealRunId ~= myRunId or not config.get("autoStealEgg", false) then
 							break

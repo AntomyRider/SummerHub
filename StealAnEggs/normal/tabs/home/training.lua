@@ -10,6 +10,9 @@ return function(ctx)
 
 	-- Training
 	function Home.training()
+		if services.State.inSnowStorm == true then
+			return false
+		end
 		syncActiveHighlight()
 		local myPlot = movement.getMyPlot()
 		if myPlot then

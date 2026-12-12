@@ -5,6 +5,17 @@ local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local MaterialService = game:GetService("MaterialService")
+local CollectionService = game:GetService("CollectionService")
+
+local function safeRequire(inst)
+	if inst and inst:IsA("ModuleScript") then
+		local ok, mod = pcall(require, inst)
+		if ok then
+			return mod
+		end
+	end
+	return nil
+end
 
 local client = ReplicatedStorage:WaitForChild("Client")
 local data = ReplicatedStorage:WaitForChild("Data")
@@ -14,6 +25,12 @@ local util = shared:WaitForChild("Util")
 local networking = packages:WaitForChild("Networking")
 local flags = shared:WaitForChild("Flags")
 local eggs = shared:WaitForChild("Eggs")
+local bountyHuntShared = shared:FindFirstChild("BountyHunt")
+local sharedTypes = shared:FindFirstChild("Types")
+local controllersGame = ReplicatedStorage:FindFirstChild("Controllers")
+	and ReplicatedStorage.Controllers:FindFirstChild("Game")
+local bountyHuntCtrl = controllersGame and controllersGame:FindFirstChild("BountyHuntController")
+local bountyBunkerCtrl = controllersGame and controllersGame:FindFirstChild("BountyBunkerController")
 
 local Services = {
 	Players = Players,
@@ -23,6 +40,7 @@ local Services = {
 	RunService = RunService,
 	Lighting = Lighting,
 	MaterialService = MaterialService,
+	CollectionService = CollectionService,
 
 	Remotes = {
 		upgradeHome = networking:WaitForChild("RE/Homestead/AskBaseTierRaise"),
@@ -39,6 +57,10 @@ local Services = {
 		redeemGroupPerk = networking:FindFirstChild("RF/GroupPerk/RedeemPerk"),
 		claimBattlepass = networking:FindFirstChild("RF/Battlepass/AskClaim"),
 		claimOnboardingQuest = networking:FindFirstChild("RF/OnboardingQuestline/AskClaim"),
+		bountyHuntAct = networking:FindFirstChild("RE/BountyHunt/Act"),
+		bountyHuntAskState = networking:FindFirstChild("RF/BountyHunt/AskState"),
+		bountyBunkerAct = networking:FindFirstChild("RE/BountyBunker/Act"),
+		bountyBunkerAskState = networking:FindFirstChild("RF/BountyBunker/AskState"),
 	},
 
 	Modules = {
@@ -59,10 +81,18 @@ local Services = {
 		trailsData = require(data:WaitForChild("Trails")),
 		battlepassesData = data:FindFirstChild("Battlepasses") and require(data.Battlepasses) or nil,
 		onboardingData = data:FindFirstChild("OnboardingQuestline") and require(data.OnboardingQuestline) or nil,
+		bountyStorm = safeRequire(bountyHuntShared and bountyHuntShared:FindFirstChild("Storm")),
+		bountyContract = safeRequire(sharedTypes and sharedTypes:FindFirstChild("BountyContract")),
+		bountyHuntFlags = safeRequire(flags:FindFirstChild("BountyHuntFlags")),
+		bountyBunkerFlags = safeRequire(flags:FindFirstChild("BountyBunkerFlags")),
+		bountyHuntState = safeRequire(bountyHuntCtrl and bountyHuntCtrl:FindFirstChild("State")),
+		bountyHuntEntry = safeRequire(bountyHuntCtrl and bountyHuntCtrl:FindFirstChild("Entry")),
+		bountyBunkerDial = safeRequire(bountyBunkerCtrl and bountyBunkerCtrl:FindFirstChild("Dial")),
 	},
 
 	State = {
 		onTreadmill = false,
+		inSnowStorm = false,
 		currentTask = "Idle",
 		taskDetail = "",
 	},

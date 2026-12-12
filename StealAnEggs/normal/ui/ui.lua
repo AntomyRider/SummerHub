@@ -1,4 +1,4 @@
-return function(services, config, home, shop, utils, status, setting)
+return function(services, config, home, shop, utils, status, setting, events)
 	local uiLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua", true))()
 
 	local function selectedMapToList(selectedMap)
@@ -40,6 +40,12 @@ return function(services, config, home, shop, utils, status, setting)
 		category = "General",
 	})
 
+	local eventsTab = main:addTab({
+		title = "Events",
+		icon = "compass",
+		category = "General",
+	})
+
 	local settingTab = main:addTab({
 		title = "Setting",
 		icon = "settings",
@@ -74,6 +80,10 @@ return function(services, config, home, shop, utils, status, setting)
 
 	local rewardsSection = utilsTab:addSection({
 		title = "Rewards",
+	})
+
+	local snowStormSection = eventsTab:addSection({
+		title = "SnowStorm",
 	})
 
 	local fpsSection = settingTab:addSection({
@@ -194,6 +204,17 @@ return function(services, config, home, shop, utils, status, setting)
 		end,
 	})
 
+	local autoSnowStorm = snowStormSection:addToggle("autoSnowStorm", {
+		title = "Auto SnowStorm",
+		description = "Automatically check/join SnowStorm, find & dig/unlock bunkers, equip Bat/Sword, smash crates, solve puzzles, fight boss, and turn in.",
+		default = config.get("autoSnowStorm", false),
+		callback = function(state)
+			if events and type(events.setAutoSnowStorm) == "function" then
+				events.setAutoSnowStorm(state)
+			end
+		end,
+	})
+
 	local fpsCapEnabled = fpsSection:addToggle("fpsCapEnabled", {
 		title = "Enable FPS Cap",
 		description = "Limit client FPS to reduce CPU/GPU usage.",
@@ -264,6 +285,7 @@ return function(services, config, home, shop, utils, status, setting)
 			home = farm,
 			shop = shopTab,
 			utils = utilsTab,
+			events = eventsTab,
 			setting = settingTab,
 		},
 		sections = {
@@ -275,6 +297,7 @@ return function(services, config, home, shop, utils, status, setting)
 			upgrade = upgradeSection,
 			trails = trailSection,
 			rewards = rewardsSection,
+			snowStorm = snowStormSection,
 			fpsCap = fpsSection,
 			performance = performanceSection,
 		},
@@ -292,6 +315,7 @@ return function(services, config, home, shop, utils, status, setting)
 			autoUpgradeTreadmill = autoUpgradeTreadmill,
 			autoBuyTrail = autoBuyTrail,
 			autoClaimRewards = autoClaimRewards,
+			autoSnowStorm = autoSnowStorm,
 			fpsCapEnabled = fpsCapEnabled,
 			fpsCap = fpsCap,
 			performanceBoost = performanceBoost,
