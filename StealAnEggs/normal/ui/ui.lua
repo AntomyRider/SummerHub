@@ -1,4 +1,4 @@
-return function(services, config, home, utils, status, setting)
+return function(services, config, home, shop, utils, status, setting)
 	local uiLib = loadstring(game:HttpGet("https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua", true))()
 
 	local function selectedMapToList(selectedMap)
@@ -163,7 +163,7 @@ return function(services, config, home, utils, status, setting)
 		description = "Automatically upgrade home",
 		default = config.get("autoUpgradeHome", false),
 		callback = function(state)
-			utils.setAutoUpgradeHome(state)
+			shop.setAutoUpgradeHome(state)
 		end,
 	})
 
@@ -172,7 +172,7 @@ return function(services, config, home, utils, status, setting)
 		description = "Automatically upgrade Treadmill",
 		default = config.get("autoUpgradeTreadmill", false),
 		callback = function(state)
-			utils.setAutoUpgradeTreadmill(state)
+			shop.setAutoUpgradeTreadmill(state)
 		end,
 	})
 
@@ -181,7 +181,7 @@ return function(services, config, home, utils, status, setting)
 		description = "Automatically buy and equip better speed trails when affordable.",
 		default = config.get("autoBuyTrail", false),
 		callback = function(state)
-			utils.setAutoBuyTrail(state)
+			shop.setAutoBuyTrail(state)
 		end,
 	})
 
