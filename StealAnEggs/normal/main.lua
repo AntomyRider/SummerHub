@@ -16,8 +16,9 @@ local services = import("services.lua")
 local config = import("config.lua")(services)
 config.load()
 
-local movement = import("movement.lua")(services)
-local home = import("home.lua")(services, config, movement)
+local helper = import("helper.lua")(services)
+local movement = import("movement.lua")(services, helper)
+local home = import("home.lua")(services, config, movement, helper)
 local utils = import("utils.lua")(services, config)
 local status = import("status.lua")(services, movement)
 local setting = import("setting.lua")(services, config)
@@ -44,6 +45,7 @@ config.runAutoStart({
 return {
 	services = services,
 	config = config,
+	helper = helper,
 	movement = movement,
 	home = home,
 	utils = utils,

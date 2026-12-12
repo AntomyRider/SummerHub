@@ -1,4 +1,4 @@
-return function(services, config, movement)
+return function(services, config, movement, helper)
 	local player = services.Player
 	local stealRemote = services.Remotes.steal
 	local exitTreadmillRemote = services.Remotes.exitTreadmill
@@ -96,19 +96,23 @@ return function(services, config, movement)
 		local snapshot = eggState.ReadFieldEggs()
 		local result = {}
 		for _, egg in ipairs(snapshot.Records) do
-			local meta = assets.Directory[egg.AssetCategory]
-			local rarity = meta and meta.Rarity and meta.Rarity.DisplayName or "Unknown"
-			local rank = meta and meta.Rarity and meta.Rarity.Rank or 0
-			table.insert(result, {
-				area = egg.AreaId,
-				name = egg.AssetCategory,
-				rarity = rarity,
-				rank = rank,
-				scale = egg.AssetScale,
-				weight = Home.getWeightEggs(egg),
-				position = egg.BottomCFrame.Position,
-				eggId = egg.Uid,
-			})
+			if egg.State ~= "Claimed" and not (egg.State == "Carried" and egg.CarrierUserId == player.UserId) then
+				local meta = assets.Directory[egg.AssetCategory]
+				local rarity = meta and meta.Rarity and meta.Rarity.DisplayName or "Unknown"
+				local rank = meta and meta.Rarity and meta.Rarity.Rank or 0
+				local livePos = helper and helper.getEggPosition(egg.Uid)
+				table.insert(result, {
+					area = egg.AreaId,
+					name = egg.AssetCategory,
+					rarity = rarity,
+					rank = rank,
+					scale = egg.AssetScale,
+					weight = Home.getWeightEggs(egg),
+					position = livePos or egg.BottomCFrame.Position,
+					eggId = egg.Uid,
+					state = egg.State,
+				})
+			end
 		end
 		return result
 	end
@@ -568,12 +572,28 @@ return function(services, config, movement)
 			end
 		end
 
-		local arrived = movement.moveToAndWait(target, 1, true, function()
-			if cancelled() then
+		local eggTarget = helper and function()
+			return helper.getEggPosition(target.eggId)
+		end or target
+
+		local moveOptions = helper and {
+			dynamic = true,
+			dodgeTraps = false,
+			canArrive = function()
+				local info = helper.trackEgg(target.eggId)
+				return info ~= nil and info.stealable
+			end,
+		} or nil
+
+		local arrived = movement.moveToAndWait(eggTarget, 1, true, function()
+			if cancelled() or movement.isCarryingEgg() then
 				return true
 			end
+			if helper then
+				return not helper.isEggTrackable(target.eggId)
+			end
 			return eggState.ReadFieldEgg(target.eggId) == nil
-		end, 30)
+		end, 30, moveOptions)
 
 		if cancelled() then
 			return false

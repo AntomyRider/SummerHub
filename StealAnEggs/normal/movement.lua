@@ -1,4 +1,4 @@
-return function(services)
+return function(services, helper)
 	local player = services.Player
 	local RunService = services.RunService
 	local plot = services.Modules.plot
@@ -111,7 +111,7 @@ return function(services)
 		end
 	end
 
-	function Movement.moveTo(target, stopRadius, snap, onArrived)
+	function Movement.moveTo(target, stopRadius, snap, onArrived, options)
 		local pos = Movement.resolvePath(target)
 		if not pos then
 			return false
@@ -129,6 +129,29 @@ return function(services)
 			snap = true
 		end
 
+		local isDynamic = type(target) == "function" or (type(options) == "table" and options.dynamic == true)
+		local canArriveFn = type(options) == "table" and options.canArrive or nil
+
+		local function shouldDodgeTraps()
+			if not helper then
+				return false
+			end
+			if type(options) == "table" and options.dodgeTraps ~= nil then
+				return options.dodgeTraps == true
+			end
+			return Movement.isCarryingEgg()
+		end
+
+		local function resolveSafeSnap(targetPos)
+			if not snap then
+				return nil
+			end
+			if shouldDodgeTraps() and helper.isPointInTrap(targetPos) then
+				return nil
+			end
+			return targetPos
+		end
+
 		moveToken += 1
 		local myToken = moveToken
 		if moveConn then
@@ -136,20 +159,25 @@ return function(services)
 			moveConn = nil
 		end
 
-		local function getFlatDist()
+		local function getFlatDist(targetPos)
 			local rPos = root.Position
-			return Vector3.new(pos.X - rPos.X, 0, pos.Z - rPos.Z).Magnitude
+			return Vector3.new(targetPos.X - rPos.X, 0, targetPos.Z - rPos.Z).Magnitude
 		end
 
-		if getFlatDist() <= stopRadius then
-			Movement.stopMove(snap and pos or nil)
+		local initialCanArrive = (canArriveFn == nil) or (canArriveFn() == true)
+		if initialCanArrive and getFlatDist(pos) <= stopRadius then
+			Movement.stopMove(resolveSafeSnap(pos))
 			if onArrived then
 				task.spawn(onArrived)
 			end
 			return true
 		end
 
-		humanoid:MoveTo(pos)
+		local initialMovePos = pos
+		if shouldDodgeTraps() then
+			initialMovePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
+		end
+		humanoid:MoveTo(initialMovePos)
 
 		moveConn = RunService.Heartbeat:Connect(function(dt)
 			if moveToken ~= myToken then
@@ -160,27 +188,41 @@ return function(services)
 				return
 			end
 
-			local dist = getFlatDist()
+			if isDynamic then
+				local nextPos = Movement.resolvePath(target)
+				if not nextPos then
+					Movement.stopMove()
+					return
+				end
+				pos = nextPos
+			end
+
+			local dist = getFlatDist(pos)
 			local nextStep = humanoid.WalkSpeed * math.clamp(dt, 1 / 60, 0.1) * 1.2
-			if dist <= math.max(stopRadius, nextStep) then
-				Movement.stopMove(snap and pos or nil)
+			local canArrive = (canArriveFn == nil) or (canArriveFn() == true)
+			if canArrive and dist <= math.max(stopRadius, nextStep) then
+				Movement.stopMove(resolveSafeSnap(pos))
 				if onArrived then
 					task.spawn(onArrived)
 				end
 				return
 			end
 
-			humanoid:MoveTo(pos)
+			local movePos = pos
+			if shouldDodgeTraps() then
+				movePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
+			end
+			humanoid:MoveTo(movePos)
 		end)
 
 		return true
 	end
 
-	function Movement.moveToAndWait(target, stopRadius, snap, shouldCancel, timeout)
+	function Movement.moveToAndWait(target, stopRadius, snap, shouldCancel, timeout, options)
 		local arrived = false
 		local started = Movement.moveTo(target, stopRadius, snap, function()
 			arrived = true
-		end)
+		end, options)
 		if not started then
 			return false
 		end
