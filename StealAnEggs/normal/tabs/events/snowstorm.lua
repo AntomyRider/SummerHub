@@ -4,6 +4,7 @@ return function(ctx)
 	local movement = ctx.movement
 	local helper = ctx.helper
 	local home = ctx.home
+	local findPath = ctx.findPath
 	local Events = ctx.Events
 
 	local player = services.Player
@@ -112,42 +113,60 @@ return function(ctx)
 		return tool.Parent == char
 	end
 
-	--- Returns the best bat/sword weapon tool for bunker combat and smashables.
-	function Events.findBestWeapon()
-		local bestTool, bestScore = nil, -1
+	local function scoreWeapon(tool)
+		if not tool or not tool:IsA("Tool") then
+			return -1
+		end
+		local itemId = tostring(tool:GetAttribute("ItemId") or "")
+		local itemType = tostring(tool:GetAttribute("ItemType") or "")
+		local isBat = tool:GetAttribute("IsBat") == true
+		local lowerName = string.lower(tool.Name)
+		if itemId == "ClassifiedSword" or lowerName:find("classified sword", 1, true) then
+			return 400
+		elseif isBat and itemType == "Weapon" then
+			return 300
+		elseif isBat then
+			return 200
+		elseif lowerName:find("sword", 1, true) or lowerName:find("bat", 1, true) then
+			return 100
+		end
+		return -1
+	end
+
+	--- Returns all owned Bat and Sword tools sorted by combat priority.
+	function Events.findAllWeapons()
+		local found = {}
 		local function scan(container)
 			if not container then
 				return
 			end
 			for _, child in ipairs(container:GetChildren()) do
-				if child:IsA("Tool") then
-					local itemId = tostring(child:GetAttribute("ItemId") or "")
-					local itemType = tostring(child:GetAttribute("ItemType") or "")
-					local isBat = child:GetAttribute("IsBat") == true
-					local lowerName = string.lower(child.Name)
-					local score = -1
-					if itemId == "ClassifiedSword" or lowerName:find("classified sword", 1, true) then
-						score = 400
-					elseif isBat and itemType == "Weapon" then
-						score = 300
-					elseif isBat then
-						score = 200
-					elseif lowerName:find("sword", 1, true) or lowerName:find("bat", 1, true) then
-						score = 100
-					end
-					if child.Parent == player.Character and score > 0 then
-						score += 10
-					end
-					if score > bestScore then
-						bestScore = score
-						bestTool = child
-					end
+				local score = scoreWeapon(child)
+				if score > 0 then
+					table.insert(found, { tool = child, score = score })
 				end
 			end
 		end
 		scan(player.Character)
 		scan(player:FindFirstChildOfClass("Backpack"))
-		return bestTool
+
+		table.sort(found, function(a, b)
+			if a.score ~= b.score then
+				return a.score > b.score
+			end
+			return a.tool.Name < b.tool.Name
+		end)
+
+		local weapons = {}
+		for _, entry in ipairs(found) do
+			table.insert(weapons, entry.tool)
+		end
+		return weapons
+	end
+
+	--- Returns the best bat/sword weapon tool for bunker combat and smashables.
+	function Events.findBestWeapon()
+		return Events.findAllWeapons()[1]
 	end
 
 	--- Returns the Bounty Shovel tool used for digging bunker hatches.
@@ -183,6 +202,133 @@ return function(ctx)
 		return equipTool(Events.findKeycard())
 	end
 
+	local function isToolReady(tool, serverNow)
+		if not tool or not tool.Parent then
+			return false
+		end
+		if tool:GetAttribute("CooldownActive") == true then
+			return false
+		end
+		local cooldownEnd = tonumber(tool:GetAttribute("CooldownEndTime")) or 0
+		return cooldownEnd <= serverNow
+	end
+
+	--- Stops swing/action animations while preserving idle and run locomotion tracks.
+	local function suppressSwingAnimations()
+		local hum = getHumanoid()
+		local animator = hum and hum:FindFirstChildOfClass("Animator")
+		if not animator then
+			return 0
+		end
+		local stopped = 0
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local prio = track.Priority
+			local isAction = prio == Enum.AnimationPriority.Action
+				or prio == Enum.AnimationPriority.Action2
+				or prio == Enum.AnimationPriority.Action3
+				or prio == Enum.AnimationPriority.Action4
+			local lowerName = string.lower(track.Name or "")
+			local isSwingName = lowerName:find("swing", 1, true) ~= nil
+				or lowerName:find("slash", 1, true) ~= nil
+				or lowerName:find("bat", 1, true) ~= nil
+				or lowerName:find("attack", 1, true) ~= nil
+				or lowerName:find("hit", 1, true) ~= nil
+				or lowerName:find("tool", 1, true) ~= nil
+			if isAction or isSwingName then
+				pcall(track.Stop, track, 0)
+				stopped += 1
+			end
+		end
+		return stopped
+	end
+
+	--- Creates a rapid Bat/Sword cycler that swaps weapons on cooldown for proximity auto-swing.
+	local function createWeaponCycler()
+		local index = 0
+		local lastSwapAt = 0
+
+		local function step()
+			local weapons = Events.findAllWeapons()
+			local count = #weapons
+			if count == 0 then
+				return nil
+			end
+			if count == 1 then
+				equipTool(weapons[1])
+				return weapons[1]
+			end
+
+			local char = player.Character
+			local currentTool = nil
+			local currentIdx = nil
+			for idx, w in ipairs(weapons) do
+				if w.Parent == char then
+					currentTool = w
+					currentIdx = idx
+					break
+				end
+			end
+
+			local now = os.clock()
+			local serverNow = workspace:GetServerTimeNow()
+			local elapsed = now - lastSwapAt
+
+			local needSwap = false
+			if not currentTool then
+				needSwap = true
+			elseif not isToolReady(currentTool, serverNow) and elapsed >= 0.02 then
+				needSwap = true
+			elseif elapsed >= 0.11 then
+				needSwap = true
+			end
+
+			if not needSwap then
+				return currentTool
+			end
+
+			local startIdx = currentIdx or index
+			local bestNext = nil
+			for offset = 1, count do
+				local candidateIdx = ((startIdx + offset - 1) % count) + 1
+				local candidate = weapons[candidateIdx]
+				if candidate ~= currentTool and isToolReady(candidate, serverNow) then
+					bestNext = candidate
+					index = candidateIdx
+					break
+				end
+			end
+
+			if not bestNext then
+				local lowestCooldown = math.huge
+				for offset = 1, count do
+					local candidateIdx = ((startIdx + offset - 1) % count) + 1
+					local candidate = weapons[candidateIdx]
+					if candidate ~= currentTool then
+						local cd = tonumber(candidate:GetAttribute("CooldownEndTime")) or 0
+						if cd < lowestCooldown then
+							lowestCooldown = cd
+							bestNext = candidate
+							index = candidateIdx
+						end
+					end
+				end
+			end
+
+			bestNext = bestNext or weapons[1]
+			if equipTool(bestNext) then
+				lastSwapAt = now
+			end
+			return bestNext
+		end
+
+		return {
+			step = step,
+		}
+	end
+
+	Events.suppressSwingAnimations = suppressSwingAnimations
+	Events.createWeaponCycler = createWeaponCycler
+
 	local function getGunnerPosition()
 		local npc = workspace:FindFirstChild("BountyGunner")
 		if npc then
@@ -204,11 +350,166 @@ return function(ctx)
 		if cancelled and cancelled() then
 			return false
 		end
-		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, {
+		local opts = {
 			avoidTreadmills = not indoors,
 			dodgeTraps = false,
 			noSlide = true,
+		}
+		if findPath and type(findPath.moveTo) == "function" then
+			return findPath.moveTo(target, stopRadius or 6, cancelled, timeout or 25, opts)
+		end
+		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
+	end
+
+	local function isOrbitBlocked(fromPos, toPos)
+		if typeof(fromPos) ~= "Vector3" or typeof(toPos) ~= "Vector3" then
+			return false
+		end
+		local flatDir = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z)
+		if flatDir.Magnitude <= 0.1 then
+			return false
+		end
+		local exclude = {}
+		local char = player.Character
+		if char then
+			table.insert(exclude, char)
+		end
+		for _, folderName in ipairs({ "BountyFx", "Transient" }) do
+			local folder = workspace:FindFirstChild(folderName)
+			if folder then
+				table.insert(exclude, folder)
+			end
+		end
+		if CollectionService then
+			for _, tagged in ipairs(CollectionService:GetTagged("BatAutoSwing")) do
+				table.insert(exclude, tagged)
+			end
+		end
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.RespectCanCollide = true
+		rayParams.FilterDescendantsInstances = exclude
+
+		local probe = flatDir.Unit * math.min(5.5, flatDir.Magnitude)
+		return workspace:Raycast(Vector3.new(fromPos.X, fromPos.Y + 2, fromPos.Z), probe, rayParams) ~= nil
+	end
+
+	--- Circles around a Bunker boss at auto-swing range while rapidly swapping all Bats/Swords.
+	function Events.fightBossOrbit(bossPart, targetId, isStopped)
+		local root = getRoot()
+		if not root or not bossPart or not bossPart.Parent then
+			return false
+		end
+		local function bossDead()
+			return (not bossPart.Parent) or ((bossPart:GetAttribute("Health") or 0) <= 0)
+		end
+		if bossDead() then
+			return false
+		end
+
+		services.setTask("SnowStorm: Fighting Boss", tostring(targetId or ""))
+		local flatDist = Vector3.new(bossPart.Position.X - root.Position.X, 0, bossPart.Position.Z - root.Position.Z).Magnitude
+
+		if flatDist > 16 then
+			local cycler = createWeaponCycler()
+			local approachOpts = {
+				avoidTreadmills = false,
+				dodgeTraps = false,
+				noSlide = true,
+				dynamic = true,
+				onTick = function()
+					cycler.step()
+					suppressSwingAnimations()
+				end,
+			}
+			local function approachCancel()
+				return (isStopped and isStopped()) or (not isAlive()) or bossDead()
+			end
+			if findPath and type(findPath.moveTo) == "function" then
+				findPath.moveTo(bossPart, 10, approachCancel, 12, approachOpts)
+			else
+				movement.moveToAndWait(bossPart, 10, false, approachCancel, 12, approachOpts)
+			end
+			root = getRoot()
+			if not root or (isStopped and isStopped()) or (not isAlive()) or bossDead() then
+				return true
+			end
+			flatDist = Vector3.new(bossPart.Position.X - root.Position.X, 0, bossPart.Position.Z - root.Position.Z).Magnitude
+		end
+
+		local bossPos = bossPart.Position
+		local halfExtent = math.max(bossPart.Size.X, bossPart.Size.Z) * 0.5
+		local orbitRadius = math.clamp(halfExtent + 5.5, 8.0, 12.5)
+		local orbitAngle = math.atan2(root.Position.Z - bossPos.Z, root.Position.X - bossPos.X)
+		local orbitDir = 1
+		local lastFlipAt = 0
+		local lastTickAt = os.clock()
+		local cycler = createWeaponCycler()
+		cycler.step()
+		suppressSwingAnimations()
+
+		local function orbitTargetFn()
+			local curRoot = getRoot()
+			local hum = getHumanoid()
+			if not curRoot or not hum or hum.Health <= 0 or bossDead() then
+				return nil
+			end
+			local now = os.clock()
+			local dt = math.clamp(now - lastTickAt, 1 / 120, 0.1)
+			lastTickAt = now
+
+			local curBossPos = bossPart.Position
+			local walkSpeed = math.max(24, hum.WalkSpeed)
+			local angularSpeed = math.clamp((walkSpeed * 0.7) / orbitRadius, 2.0, 3.8)
+			orbitAngle += orbitDir * angularSpeed * dt
+
+			local desired = Vector3.new(
+				curBossPos.X + math.cos(orbitAngle) * orbitRadius,
+				curRoot.Position.Y,
+				curBossPos.Z + math.sin(orbitAngle) * orbitRadius
+			)
+			if isOrbitBlocked(curRoot.Position, desired) and (now - lastFlipAt) > 0.35 then
+				orbitDir = -orbitDir
+				lastFlipAt = now
+				orbitAngle += orbitDir * angularSpeed * dt * 2
+				desired = Vector3.new(
+					curBossPos.X + math.cos(orbitAngle) * orbitRadius,
+					curRoot.Position.Y,
+					curBossPos.Z + math.sin(orbitAngle) * orbitRadius
+				)
+			end
+			return desired
+		end
+
+		local function orbitCancel()
+			if (isStopped and isStopped()) or (not isAlive()) or bossDead() then
+				return true
+			end
+			local curRoot = getRoot()
+			if not curRoot then
+				return true
+			end
+			local d = Vector3.new(bossPart.Position.X - curRoot.Position.X, 0, bossPart.Position.Z - curRoot.Position.Z).Magnitude
+			return d > 26
+		end
+
+		movement.moveToAndWait(orbitTargetFn, 0.5, false, orbitCancel, 15, {
+			dynamic = true,
+			avoidTreadmills = false,
+			dodgeTraps = false,
+			noSlide = true,
+			noStop = true,
+			cancelNoStop = true,
+			canArrive = function()
+				return false
+			end,
+			onTick = function()
+				cycler.step()
+				suppressSwingAnimations()
+			end,
 		})
+
+		return true
 	end
 
 	local function waitCancellable(duration, cancelled, stepFn)
@@ -642,16 +943,19 @@ return function(ctx)
 					if smash then
 						didWork = true
 						services.setTask("SnowStorm: Smashing", tostring(smash.kind))
-						equipWeapon()
+						local smashCycler = createWeaponCycler()
+						smashCycler.step()
+						suppressSwingAnimations()
 						walkTo(smash.pos, 4.5, isStopped, 8, true)
 						local smashDeadline = os.clock() + 2.2
 						while os.clock() < smashDeadline and not isStopped() and isAlive() do
 							if smash.part and (not smash.part.Parent or (smash.part:GetAttribute("Health") or 0) <= 0) then
 								break
 							end
-							equipWeapon()
+							smashCycler.step()
+							suppressSwingAnimations()
 							movement.facePosition(smash.pos)
-							task.wait(0.1)
+							task.wait(0.08)
 						end
 						if smash.part and smash.part.Parent and (smash.part:GetAttribute("Health") or 0) > 0 then
 							skipUntil[smash.key] = os.clock() + 12
@@ -666,26 +970,7 @@ return function(ctx)
 				local root = getRoot()
 				local bossPart = root and findBossSwingTarget(root.Position) or nil
 				if bossPart then
-					didWork = true
-					services.setTask("SnowStorm: Fighting Boss", tostring(info.targetId))
-					equipWeapon()
-					movement.moveToAndWait(function()
-						return bossPart.Parent and bossPart.Position or nil
-					end, 5.5, false, function()
-						return isStopped()
-							or not isAlive()
-							or not bossPart.Parent
-							or (bossPart:GetAttribute("Health") or 0) <= 0
-					end, 4, {
-						avoidTreadmills = false,
-						dodgeTraps = false,
-						noSlide = true,
-					})
-					if bossPart.Parent and (bossPart:GetAttribute("Health") or 0) > 0 and not isStopped() then
-						equipWeapon()
-						movement.facePosition(bossPart.Position)
-						task.wait(0.15)
-					end
+					didWork = Events.fightBossOrbit(bossPart, info.targetId, isStopped)
 				end
 			end
 
