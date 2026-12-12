@@ -79,6 +79,9 @@ local config = import("core/config.lua")(services)
 config.load()
 
 local helper = import("core/helper.lua")(services)
+if type(helper.startSlowRunAnim) == "function" then
+	helper.startSlowRunAnim()
+end
 local movement = import("core/movement.lua")(services, helper)
 local home = import("tabs/home/index.lua")(services, config, movement, helper, import)
 local shop = import("tabs/shop/index.lua")(services, config, import)

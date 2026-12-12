@@ -1,6 +1,7 @@
 return function(services)
 	local Players = services.Players
 	local Player = services.Player
+	local RunService = services.RunService
 	local eggState = services.Modules.eggState
 
 	local TRAP_PADDING = 3.2
@@ -9,6 +10,7 @@ return function(services)
 	local LANE_LOCK_DURATION = 0.65
 	local BAND_DEPTH = 28
 	local DOFF_COOLDOWN = 0.35
+	local SLOW_RUN_ANIM_SPEED = 1.6
 
 	local trapLaneState = { sign = nil, time = 0 }
 	local treadmillLaneState = { sign = nil, time = 0 }
@@ -23,6 +25,9 @@ return function(services)
 	local highlightActive = false
 	local playerHighlight = nil
 	local charAddedConn = nil
+	local slowAnimConn = nil
+	local cachedAnimChar = nil
+	local cachedAnimator = nil
 
 	local Helper = {}
 
@@ -573,6 +578,47 @@ return function(services)
 			charAddedConn = nil
 		end
 		return applyPlayerHighlight(Player and Player.Character or nil)
+	end
+
+	-- Slow Run Animation (Visual only — WalkSpeed & SpeedPower unchanged)
+	function Helper.stopSlowRunAnim()
+		if slowAnimConn then
+			slowAnimConn:Disconnect()
+			slowAnimConn = nil
+		end
+		cachedAnimChar = nil
+		cachedAnimator = nil
+	end
+
+	function Helper.startSlowRunAnim(maxSpeed)
+		Helper.stopSlowRunAnim()
+		if not RunService then
+			return false
+		end
+
+		local cap = (type(maxSpeed) == "number" and maxSpeed > 0) and maxSpeed or SLOW_RUN_ANIM_SPEED
+		slowAnimConn = RunService.RenderStepped:Connect(function()
+			local char = Player and Player.Character
+			if not char then
+				cachedAnimChar = nil
+				cachedAnimator = nil
+				return
+			end
+			if char ~= cachedAnimChar or not cachedAnimator or not cachedAnimator.Parent then
+				cachedAnimChar = char
+				local hum = char:FindFirstChildOfClass("Humanoid")
+				cachedAnimator = hum and hum:FindFirstChildOfClass("Animator") or nil
+			end
+			if not cachedAnimator then
+				return
+			end
+			for _, track in ipairs(cachedAnimator:GetPlayingAnimationTracks()) do
+				if track.Speed > cap + 0.01 then
+					track:AdjustSpeed(cap)
+				end
+			end
+		end)
+		return true
 	end
 
 	return Helper
