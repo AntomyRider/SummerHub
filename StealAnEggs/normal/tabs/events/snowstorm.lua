@@ -361,40 +361,7 @@ return function(ctx)
 		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
 	end
 
-	local function isOrbitBlocked(fromPos, toPos)
-		if typeof(fromPos) ~= "Vector3" or typeof(toPos) ~= "Vector3" then
-			return false
-		end
-		local flatDir = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z)
-		if flatDir.Magnitude <= 0.1 then
-			return false
-		end
-		local exclude = {}
-		local char = player.Character
-		if char then
-			table.insert(exclude, char)
-		end
-		for _, folderName in ipairs({ "BountyFx", "Transient" }) do
-			local folder = workspace:FindFirstChild(folderName)
-			if folder then
-				table.insert(exclude, folder)
-			end
-		end
-		if CollectionService then
-			for _, tagged in ipairs(CollectionService:GetTagged("BatAutoSwing")) do
-				table.insert(exclude, tagged)
-			end
-		end
-		local rayParams = RaycastParams.new()
-		rayParams.FilterType = Enum.RaycastFilterType.Exclude
-		rayParams.RespectCanCollide = true
-		rayParams.FilterDescendantsInstances = exclude
-
-		local probe = flatDir.Unit * math.min(5.5, flatDir.Magnitude)
-		return workspace:Raycast(Vector3.new(fromPos.X, fromPos.Y + 2, fromPos.Z), probe, rayParams) ~= nil
-	end
-
-	--- Circles around a Bunker boss at auto-swing range while rapidly swapping all Bats/Swords.
+	--- Engages a Bunker boss at auto-swing range while rapidly swapping all Bats/Swords.
 	function Events.fightBossOrbit(bossPart, targetId, isStopped)
 		local root = getRoot()
 		if not root or not bossPart or not bossPart.Parent then
@@ -408,106 +375,56 @@ return function(ctx)
 		end
 
 		services.setTask("SnowStorm: Fighting Boss", tostring(targetId or ""))
-		local flatDist = Vector3.new(bossPart.Position.X - root.Position.X, 0, bossPart.Position.Z - root.Position.Z).Magnitude
-
-		if flatDist > 16 then
-			local cycler = createWeaponCycler()
-			local approachOpts = {
-				avoidTreadmills = false,
-				dodgeTraps = false,
-				noSlide = true,
-				dynamic = true,
-				onTick = function()
-					cycler.step()
-					suppressSwingAnimations()
-				end,
-			}
-			local function approachCancel()
-				return (isStopped and isStopped()) or (not isAlive()) or bossDead()
-			end
-			if findPath and type(findPath.moveTo) == "function" then
-				findPath.moveTo(bossPart, 10, approachCancel, 12, approachOpts)
-			else
-				movement.moveToAndWait(bossPart, 10, false, approachCancel, 12, approachOpts)
-			end
-			root = getRoot()
-			if not root or (isStopped and isStopped()) or (not isAlive()) or bossDead() then
-				return true
-			end
-			flatDist = Vector3.new(bossPart.Position.X - root.Position.X, 0, bossPart.Position.Z - root.Position.Z).Magnitude
-		end
-
-		local bossPos = bossPart.Position
-		local halfExtent = math.max(bossPart.Size.X, bossPart.Size.Z) * 0.5
-		local orbitRadius = math.clamp(halfExtent + 5.5, 8.0, 12.5)
-		local orbitAngle = math.atan2(root.Position.Z - bossPos.Z, root.Position.X - bossPos.X)
-		local orbitDir = 1
-		local lastFlipAt = 0
-		local lastTickAt = os.clock()
 		local cycler = createWeaponCycler()
-		cycler.step()
-		suppressSwingAnimations()
+		local halfExtent = math.max(bossPart.Size.X, bossPart.Size.Z) * 0.5
+		local engageRadius = math.clamp(halfExtent + 5.5, 8.0, 12.5)
 
-		local function orbitTargetFn()
-			local curRoot = getRoot()
-			local hum = getHumanoid()
-			if not curRoot or not hum or hum.Health <= 0 or bossDead() then
-				return nil
-			end
-			local now = os.clock()
-			local dt = math.clamp(now - lastTickAt, 1 / 120, 0.1)
-			lastTickAt = now
-
-			local curBossPos = bossPart.Position
-			local walkSpeed = math.max(24, hum.WalkSpeed)
-			local angularSpeed = math.clamp((walkSpeed * 0.7) / orbitRadius, 2.0, 3.8)
-			orbitAngle += orbitDir * angularSpeed * dt
-
-			local desired = Vector3.new(
-				curBossPos.X + math.cos(orbitAngle) * orbitRadius,
-				curRoot.Position.Y,
-				curBossPos.Z + math.sin(orbitAngle) * orbitRadius
-			)
-			if isOrbitBlocked(curRoot.Position, desired) and (now - lastFlipAt) > 0.35 then
-				orbitDir = -orbitDir
-				lastFlipAt = now
-				orbitAngle += orbitDir * angularSpeed * dt * 2
-				desired = Vector3.new(
-					curBossPos.X + math.cos(orbitAngle) * orbitRadius,
-					curRoot.Position.Y,
-					curBossPos.Z + math.sin(orbitAngle) * orbitRadius
-				)
-			end
-			return desired
+		local function tickCombat()
+			cycler.step()
+			suppressSwingAnimations()
 		end
 
-		local function orbitCancel()
-			if (isStopped and isStopped()) or (not isAlive()) or bossDead() then
-				return true
-			end
-			local curRoot = getRoot()
-			if not curRoot then
-				return true
-			end
-			local d = Vector3.new(bossPart.Position.X - curRoot.Position.X, 0, bossPart.Position.Z - curRoot.Position.Z).Magnitude
-			return d > 26
+		local function combatCancel()
+			return (isStopped and isStopped()) or (not isAlive()) or bossDead()
 		end
 
-		movement.moveToAndWait(orbitTargetFn, 0.5, false, orbitCancel, 15, {
-			dynamic = true,
-			avoidTreadmills = false,
-			dodgeTraps = false,
-			noSlide = true,
-			noStop = true,
-			cancelNoStop = true,
-			canArrive = function()
-				return false
-			end,
-			onTick = function()
-				cycler.step()
-				suppressSwingAnimations()
-			end,
-		})
+		local deadline = os.clock() + 15
+		while os.clock() < deadline and not combatCancel() do
+			tickCombat()
+			root = getRoot()
+			if not root then
+				break
+			end
+
+			local flatDist = Vector3.new(bossPart.Position.X - root.Position.X, 0, bossPart.Position.Z - root.Position.Z).Magnitude
+			if flatDist > 16 then
+				local approachOpts = {
+					avoidTreadmills = false,
+					dodgeTraps = false,
+					noSlide = true,
+					dynamic = true,
+					onTick = tickCombat,
+				}
+				if findPath and type(findPath.moveTo) == "function" then
+					findPath.moveTo(bossPart, engageRadius, combatCancel, 12, approachOpts)
+				else
+					movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 12, approachOpts)
+				end
+				task.wait(0.05)
+			elseif flatDist > (engageRadius + 2) then
+				movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 4, {
+					dynamic = true,
+					avoidTreadmills = false,
+					dodgeTraps = false,
+					noSlide = true,
+					onTick = tickCombat,
+				})
+				task.wait(0.05)
+			else
+				movement.facePosition(bossPart.Position)
+				task.wait(0.05)
+			end
+		end
 
 		return true
 	end

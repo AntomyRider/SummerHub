@@ -197,40 +197,6 @@ return function(ctx)
 		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
 	end
 
-	local function isOrbitBlocked(fromPos, toPos)
-		if typeof(fromPos) ~= "Vector3" or typeof(toPos) ~= "Vector3" then
-			return false
-		end
-		local flatDir = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z)
-		if flatDir.Magnitude <= 0.1 then
-			return false
-		end
-		local exclude = {}
-		local char = player.Character
-		if char then
-			table.insert(exclude, char)
-		end
-		for _, folderName in ipairs({ "ChristmasEventsRuntime", "BountyFx", "Transient" }) do
-			local folder = workspace:FindFirstChild(folderName)
-			if folder then
-				table.insert(exclude, folder)
-			end
-		end
-		if CollectionService then
-			for _, tagged in ipairs(CollectionService:GetTagged("BatAutoSwing")) do
-				table.insert(exclude, tagged)
-			end
-		end
-
-		local rayParams = RaycastParams.new()
-		rayParams.FilterType = Enum.RaycastFilterType.Exclude
-		rayParams.RespectCanCollide = true
-		rayParams.FilterDescendantsInstances = exclude
-
-		local probe = flatDir.Unit * math.min(5.5, flatDir.Magnitude)
-		return workspace:Raycast(Vector3.new(fromPos.X, fromPos.Y + 2, fromPos.Z), probe, rayParams) ~= nil
-	end
-
 	local function getRuntimeFolder()
 		if christmasKit and type(christmasKit.Runtime) == "function" then
 			local ok, folder = pcall(christmasKit.Runtime)
@@ -393,7 +359,7 @@ return function(ctx)
 		return isInsideChristmasWorld()
 	end
 
-	--- Circles around a live Christmas monster at auto-swing range while rapidly swapping all Bats/Swords.
+	--- Engages a live Christmas monster at auto-swing range while rapidly swapping all Bats/Swords.
 	function Events.fightChristmasMonster(monster, isStopped)
 		if type(monster) ~= "table" or monster.id == nil then
 			return false
@@ -420,6 +386,7 @@ return function(ctx)
 
 		local cycler = Events.createWeaponCycler and Events.createWeaponCycler() or nil
 		local suppressAnims = Events.suppressSwingAnimations
+		local engageRadius = math.clamp((monster.radius or 4) + 5.0, 7.5, 11.5)
 
 		local function tickCombat()
 			if cycler then
@@ -430,94 +397,45 @@ return function(ctx)
 			end
 		end
 
-		local flatDist = Vector3.new(livePos.X - root.Position.X, 0, livePos.Z - root.Position.Z).Magnitude
-		if flatDist > 16 then
-			walkTo(getLivePos, 10, function()
-				return (isStopped and isStopped()) or (not isAlive()) or (not isInsideChristmasWorld()) or (getLivePos() == nil)
-			end, 14, true, {
-				dynamic = true,
-				onTick = tickCombat,
-			})
+		local function combatCancel()
+			return (isStopped and isStopped()) or (not isAlive()) or (not isInsideChristmasWorld()) or (getLivePos() == nil)
+		end
 
+		local deadline = os.clock() + 15
+		while os.clock() < deadline and not combatCancel() do
+			tickCombat()
 			livePos = getLivePos()
 			root = getRoot()
-			if not livePos or not root or (isStopped and isStopped()) or (not isAlive()) or (not isInsideChristmasWorld()) then
-				return true
+			if not livePos or not root then
+				break
+			end
+
+			local flatDist = Vector3.new(livePos.X - root.Position.X, 0, livePos.Z - root.Position.Z).Magnitude
+			if flatDist > 16 then
+				walkTo(getLivePos, engageRadius, combatCancel, 12, true, {
+					dynamic = true,
+					onTick = tickCombat,
+				})
+				task.wait(0.05)
+			elseif flatDist > (engageRadius + 2) then
+				movement.moveToAndWait(getLivePos, engageRadius, false, combatCancel, 4, {
+					dynamic = true,
+					avoidTreadmills = false,
+					dodgeTraps = false,
+					noSlide = true,
+					onTick = tickCombat,
+				})
+				task.wait(0.05)
+			else
+				movement.facePosition(livePos)
+				task.wait(0.05)
 			end
 		end
-
-		local orbitRadius = math.clamp((monster.radius or 4) + 5.0, 7.5, 11.5)
-		local orbitAngle = math.atan2(root.Position.Z - livePos.Z, root.Position.X - livePos.X)
-		local orbitDir = 1
-		local lastFlipAt = 0
-		local lastTickAt = os.clock()
-
-		tickCombat()
-
-		local function orbitTargetFn()
-			local curRoot = getRoot()
-			local hum = getHumanoid()
-			local mPos = getLivePos()
-			if not curRoot or not hum or hum.Health <= 0 or not mPos then
-				return nil
-			end
-
-			local now = os.clock()
-			local dt = math.clamp(now - lastTickAt, 1 / 120, 0.1)
-			lastTickAt = now
-
-			local walkSpeed = math.max(28, hum.WalkSpeed)
-			local angularSpeed = math.clamp((walkSpeed * 0.65) / orbitRadius, 2.2, 4.0)
-			orbitAngle += orbitDir * angularSpeed * dt
-
-			local desired = Vector3.new(
-				mPos.X + math.cos(orbitAngle) * orbitRadius,
-				curRoot.Position.Y,
-				mPos.Z + math.sin(orbitAngle) * orbitRadius
-			)
-			if isOrbitBlocked(curRoot.Position, desired) and (now - lastFlipAt) > 0.35 then
-				orbitDir = -orbitDir
-				lastFlipAt = now
-				orbitAngle += orbitDir * angularSpeed * dt * 2
-				desired = Vector3.new(
-					mPos.X + math.cos(orbitAngle) * orbitRadius,
-					curRoot.Position.Y,
-					mPos.Z + math.sin(orbitAngle) * orbitRadius
-				)
-			end
-			return desired
-		end
-
-		local function orbitCancel()
-			if (isStopped and isStopped()) or (not isAlive()) or (not isInsideChristmasWorld()) then
-				return true
-			end
-			local mPos = getLivePos()
-			local curRoot = getRoot()
-			if not mPos or not curRoot then
-				return true
-			end
-			local d = Vector3.new(mPos.X - curRoot.Position.X, 0, mPos.Z - curRoot.Position.Z).Magnitude
-			return d > 28
-		end
-
-		movement.moveToAndWait(orbitTargetFn, 0.5, false, orbitCancel, 12, {
-			dynamic = true,
-			avoidTreadmills = false,
-			dodgeTraps = false,
-			noSlide = true,
-			noStop = true,
-			cancelNoStop = true,
-			canArrive = function()
-				return false
-			end,
-			onTick = tickCombat,
-		})
 
 		return true
 	end
 
-	--- Executes one outer Christmas monster-farming step (enter world, patrol biomes, orbit-kill monsters).
+	--- Executes one outer Christmas monster-farming step (enter world, patrol biomes, fight monsters).
 	function Events.christmasStep(runId)
 		local function cancelled()
 			return runId ~= christmasRunId or not config.get("autoChristmasMonsters", false)

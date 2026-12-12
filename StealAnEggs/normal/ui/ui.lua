@@ -221,7 +221,7 @@ return function(services, config, home, shop, utils, status, setting, events)
 
 	local autoChristmasMonsters = christmasSection:addToggle("autoChristmasMonsters", {
 		title = "Auto Christmas Monsters",
-		description = "Enter Christmas World, patrol biomes, and orbit monsters while rapidly swapping Bats & Swords.",
+		description = "Enter Christmas World, patrol biomes, and fight monsters while rapidly swapping Bats & Swords.",
 		default = config.get("autoChristmasMonsters", false),
 		callback = function(state)
 			if events and type(events.setAutoChristmasMonsters) == "function" then
