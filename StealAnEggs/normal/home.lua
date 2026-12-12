@@ -25,6 +25,13 @@ return function(services, config, movement, helper)
 
 	local Home = {}
 
+	local function syncActiveHighlight()
+		if helper and type(helper.setPlayerHighlight) == "function" then
+			local active = config.get("autoStealEgg", false) or config.get("autoTraining", false)
+			helper.setPlayerHighlight(active)
+		end
+	end
+
 	function Home.getAreaMinSpeed(areaId)
 		local cfg = areasData.Directory[areaId]
 		local guardCfg = cfg and cfg.GuardId and guardsData.Directory[cfg.GuardId] or nil
@@ -248,6 +255,7 @@ return function(services, config, movement, helper)
 
 	-- Training
 	function Home.training()
+		syncActiveHighlight()
 		local myPlot = movement.getMyPlot()
 		if myPlot then
 			services.setTask("Training", "Running on treadmill")
@@ -282,6 +290,7 @@ return function(services, config, movement, helper)
 
 	function Home.setAutoTraining(state)
 		config.save("autoTraining", state)
+		syncActiveHighlight()
 		if state then
 			if not config.get("autoStealEgg", false) then
 				Home.training()
@@ -826,10 +835,12 @@ return function(services, config, movement, helper)
 		stealRunId += 1
 		movement.stopMove()
 		services.setTask("Idle", "")
+		syncActiveHighlight()
 	end
 
 	function Home.startStealLoop()
 		stealRunId += 1
+		syncActiveHighlight()
 		local myRunId = stealRunId
 
 		task.spawn(function()
@@ -869,6 +880,7 @@ return function(services, config, movement, helper)
 
 	function Home.setAutoSteal(state)
 		config.save("autoStealEgg", state)
+		syncActiveHighlight()
 		if state then
 			Home.startStealLoop()
 		else

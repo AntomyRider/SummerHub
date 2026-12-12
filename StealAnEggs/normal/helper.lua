@@ -15,6 +15,15 @@ return function(services)
 	local lastDoffTime = 0
 	local doffingTreadmill = false
 
+	local HIGHLIGHT_NAME = "SummerHubActiveHighlight"
+	local HIGHLIGHT_OUTLINE_COLOR = Color3.fromRGB(0, 110, 255)
+	local HIGHLIGHT_FILL_COLOR = Color3.fromRGB(115, 205, 255)
+	local HIGHLIGHT_OUTLINE_TRANSPARENCY = 0
+	local HIGHLIGHT_FILL_TRANSPARENCY = 0.78
+	local highlightActive = false
+	local playerHighlight = nil
+	local charAddedConn = nil
+
 	local Helper = {}
 
 	-- Trap Dodging (Lane-Based Pre-Shift)
@@ -507,6 +516,63 @@ return function(services)
 	function Helper.isEggTrackable(eggId)
 		local info = Helper.trackEgg(eggId)
 		return info ~= nil and not info.carriedByMe
+	end
+
+	-- Active Player Highlight
+	local function applyPlayerHighlight(character)
+		if not highlightActive then
+			if playerHighlight then
+				pcall(playerHighlight.Destroy, playerHighlight)
+				playerHighlight = nil
+			end
+			if character then
+				local existing = character:FindFirstChild(HIGHLIGHT_NAME)
+				if existing then
+					pcall(existing.Destroy, existing)
+				end
+			end
+			return false
+		end
+
+		if not character then
+			return false
+		end
+
+		local hl = character:FindFirstChild(HIGHLIGHT_NAME)
+		if not hl or not hl:IsA("Highlight") then
+			if playerHighlight then
+				pcall(playerHighlight.Destroy, playerHighlight)
+				playerHighlight = nil
+			end
+			hl = Instance.new("Highlight")
+			hl.Name = HIGHLIGHT_NAME
+		end
+
+		hl.Adornee = character
+		hl.OutlineColor = HIGHLIGHT_OUTLINE_COLOR
+		hl.OutlineTransparency = HIGHLIGHT_OUTLINE_TRANSPARENCY
+		hl.FillColor = HIGHLIGHT_FILL_COLOR
+		hl.FillTransparency = HIGHLIGHT_FILL_TRANSPARENCY
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Enabled = true
+		hl.Parent = character
+		playerHighlight = hl
+		return true
+	end
+
+	function Helper.setPlayerHighlight(active)
+		highlightActive = (active == true)
+		if highlightActive and not charAddedConn and Player and Player.CharacterAdded then
+			charAddedConn = Player.CharacterAdded:Connect(function(char)
+				if highlightActive then
+					applyPlayerHighlight(char)
+				end
+			end)
+		elseif not highlightActive and charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+		return applyPlayerHighlight(Player and Player.Character or nil)
 	end
 
 	return Helper
