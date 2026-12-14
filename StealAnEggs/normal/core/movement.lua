@@ -473,17 +473,15 @@ return function(services, helper)
 		return (saCF * CFrame.new(clampedX, 0, 0)).Position
 	end
 
-	function Movement.isInGuardAreas()
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not root then
-			return false
+	local function isPointInGuardAreas(pos)
+		if typeof(pos) ~= "Vector3" then
+			return false, nil
 		end
 
 		local world = workspace:FindFirstChild("World")
 		local areas = world and world:FindFirstChild("Areas")
 		if not areas then
-			return false
+			return false, nil
 		end
 
 		local guardAreas = areas:FindFirstChild("GuardAreas")
@@ -491,7 +489,7 @@ return function(services, helper)
 			for _, areaModel in ipairs(guardAreas:GetChildren()) do
 				local bounds = areaModel:FindFirstChild("Bounds")
 				if bounds and bounds:IsA("BasePart") then
-					local rel = bounds.CFrame:PointToObjectSpace(root.Position)
+					local rel = bounds.CFrame:PointToObjectSpace(pos)
 					if math.abs(rel.X) <= bounds.Size.X * 0.5 and math.abs(rel.Z) <= bounds.Size.Z * 0.5 then
 						return true, areaModel.Name
 					end
@@ -500,11 +498,79 @@ return function(services, helper)
 		end
 
 		local sepLine = areas:FindFirstChild("SeparationLine")
-		if sepLine and sepLine:IsA("BasePart") and root.Position.X >= sepLine.Position.X then
+		if sepLine and sepLine:IsA("BasePart") and pos.X >= sepLine.Position.X then
 			return true, nil
 		end
 
-		return false
+		return false, nil
+	end
+
+	function Movement.isInGuardAreas()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root then
+			return false
+		end
+
+		return isPointInGuardAreas(root.Position)
+	end
+
+	function Movement.isInSafeZone()
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not character or not humanoid or humanoid.Health <= 0 or not root then
+			return false
+		end
+
+		if Movement.isInGuardAreas() then
+			return false
+		end
+
+		if (helper and type(helper.getInZones) == "function" and helper.getInZones() == true)
+			or player:GetAttribute("InWinterBiome") == true then
+			return false
+		end
+
+		local bountyHuntState = services.Modules and services.Modules.bountyHuntState
+		if bountyHuntState and type(bountyHuntState.Inside) == "function" then
+			local okIn, inside = pcall(bountyHuntState.Inside)
+			if okIn and inside == true then
+				return false
+			end
+		end
+
+		return true
+	end
+
+	function Movement.tpInSafeZone(target)
+		if not Movement.isInSafeZone() or Movement.isCarryingEgg() then
+			return false
+		end
+
+		local pos = Movement.resolvePath(target)
+		if not pos or isPointInGuardAreas(pos) then
+			return false
+		end
+
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not character or not humanoid or not root or humanoid.Health <= 0 then
+			return false
+		end
+		if root.Anchored or character:GetAttribute("IsTrapped") == true or isHumanoidRecovering(humanoid) then
+			return false
+		end
+
+		Movement.clearMove()
+		local y = (math.abs(pos.Y - root.Position.Y) <= 8) and root.Position.Y or (pos.Y + 3)
+		root.CFrame = CFrame.new(pos.X, y, pos.Z) * root.CFrame.Rotation
+		if root.AssemblyMass < math.huge then
+			root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+		end
+
+		return true
 	end
 
 	function Movement.isNearTreadmill()
@@ -541,23 +607,100 @@ return function(services, helper)
 		return true
 	end
 
-	function Movement.returnHome(waitForDelivery, shouldCancel)
+	function Movement.returnStartArea(waitForDelivery, shouldCancel, options)
+		local startArea = Movement.getStartArea()
+		if not startArea then
+			return false
+		end
+
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local hasOpts = type(options) == "table"
+		local exitTarget = (hasOpts and options.target) or Movement.getNearestStartAreaPos(root and root.Position) or startArea
+
+		if waitForDelivery then
+			local sawCarryTrue = (hasOpts and options.sawCarryTrue == true) or Movement.isCarryingEgg()
+			local escapeStartedAt = os.clock()
+			Movement.moveToAndWait(exitTarget, 0, false, function()
+				local carryingNow = Movement.isCarryingEgg()
+				if carryingNow then
+					sawCarryTrue = true
+				end
+				if shouldCancel and shouldCancel() then
+					return true
+				end
+				if not carryingNow and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
+					return true
+				end
+				return false
+			end, 30, {
+				noStop = true,
+				dodgeTraps = true,
+				fastLaunch = true,
+				maxLaunchSpeed = hasOpts and options.maxLaunchSpeed or nil,
+				canArrive = function()
+					return (not Movement.isInGuardAreas()) or (not Movement.isCarryingEgg())
+				end,
+			})
+
+			if not (shouldCancel and shouldCancel()) and Movement.isCarryingEgg() then
+				if Movement.isInGuardAreas() then
+					Movement.moveToAndWait(startArea, 0, false, function()
+						return (shouldCancel and shouldCancel()) or not Movement.isCarryingEgg()
+					end, 10, {
+						noStop = false,
+						dodgeTraps = true,
+					})
+				end
+				if not (shouldCancel and shouldCancel()) and Movement.isCarryingEgg() then
+					Movement.stopMove()
+					local waitDeadline = os.clock() + 1.5
+					while os.clock() < waitDeadline do
+						if (shouldCancel and shouldCancel()) or not Movement.isCarryingEgg() then
+							break
+						end
+						RunService.Heartbeat:Wait()
+					end
+				end
+			end
+
+			return not Movement.isCarryingEgg()
+		end
+
+		if Movement.isInSafeZone() and not Movement.isCarryingEgg() and not (hasOpts and options.allowTp == false) then
+			if Movement.tpInSafeZone(exitTarget) then
+				return true
+			end
+		end
+
+		local stopRadius = (hasOpts and options.stopRadius) or 0
+		local snap = not (hasOpts and options.snap == false)
+		local timeout = (hasOpts and options.timeout) or 25
+		return Movement.moveToAndWait(exitTarget, stopRadius, snap, shouldCancel, timeout, options)
+	end
+
+	function Movement.returnHome(waitForArrival, shouldCancel, options)
 		local myPlot = Movement.getMyPlot()
 		if not myPlot then
 			return false
 		end
 
-		local homePoint = myPlot:FindFirstChild("SpawnPoint") or myPlot
-		if waitForDelivery then
-			return Movement.moveToAndWait(homePoint, 4, true, function()
-				if shouldCancel and shouldCancel() then
-					return true
-				end
-				return not Movement.isCarryingEgg()
-			end, 30)
+		local hasOpts = type(options) == "table"
+		local homePoint = (hasOpts and options.target) or myPlot:FindFirstChild("SpawnPoint") or myPlot
+
+		if Movement.isInSafeZone() and not Movement.isCarryingEgg() and not (hasOpts and options.allowTp == false) then
+			if Movement.tpInSafeZone(homePoint) then
+				return true
+			end
 		end
 
-		return Movement.moveTo(homePoint)
+		if waitForArrival then
+			local stopRadius = (hasOpts and options.stopRadius) or 4
+			local snap = not (hasOpts and options.snap == false)
+			local timeout = (hasOpts and options.timeout) or 30
+			return Movement.moveToAndWait(homePoint, stopRadius, snap, shouldCancel, timeout, options)
+		end
+
+		return Movement.moveTo(homePoint, hasOpts and options.stopRadius or nil, hasOpts and options.snap or nil, nil, options)
 	end
 
 	return Movement
