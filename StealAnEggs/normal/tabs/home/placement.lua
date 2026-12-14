@@ -78,18 +78,15 @@ return function(ctx)
 				return 0
 			end
 
-			if movement.isInGuardAreas() then
-				local atStart = movement.returnStartArea(false, cancelled)
+			local startArea = movement.getStartArea()
+			if startArea and movement.isInGuardAreas() then
+				local atStart = movement.moveToAndWait(startArea, 6, true, cancelled, 25)
 				if not atStart or cancelled() then
 					return 0
 				end
 			end
 
-			local atPlot = movement.returnHome(true, cancelled, {
-				target = plotInfo.PetArea,
-				stopRadius = 8,
-				timeout = 25,
-			})
+			local atPlot = movement.moveToAndWait(plotInfo.PetArea, 8, true, cancelled, 25)
 			if not atPlot or cancelled() or not movement.isAtMyPlot() then
 				return 0
 			end

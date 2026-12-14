@@ -51,7 +51,20 @@ return function(ctx)
 
 		if movement.isCarryingEgg() then
 			services.setTask("Delivering Egg", "Returning to safe zone")
-			movement.returnStartArea(true, cancelled, { sawCarryTrue = true })
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			local exitTarget = movement.getNearestStartAreaPos(root and root.Position) or startArea
+			if exitTarget then
+				movement.moveToAndWait(exitTarget, 6, false, function()
+					return cancelled() or not movement.isCarryingEgg()
+				end, 30, {
+					noStop = true,
+					dodgeTraps = true,
+					fastLaunch = true,
+				})
+			end
+			if not cancelled() and movement.isCarryingEgg() then
+				movement.returnHome(true, cancelled)
+			end
 			if not movement.isCarryingEgg() and movement.isInGuardAreas() then
 				movement.waitUntilStanding(cancelled)
 			end
@@ -75,11 +88,7 @@ return function(ctx)
 
 		if startArea and not movement.isInGuardAreas() then
 			local entryPos = movement.getNearestStartAreaPos(target.position) or startArea
-			local atStart = movement.returnStartArea(false, cancelled, {
-				target = entryPos,
-				noStop = true,
-				timeout = 20,
-			})
+			local atStart = movement.moveToAndWait(entryPos, 6, false, cancelled, 20, { noStop = true })
 			if not atStart or cancelled() then
 				return false
 			end
@@ -256,16 +265,44 @@ return function(ctx)
 		end
 
 		local carrySpeed = target.speedInfo and target.speedInfo.carrySpeed or nil
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local rootPos = root and root.Position or target.position
+		local exitPos = resolveExitPos(rootPos) or startArea
 		local sawCarryTrue = grabConfirmedByState or movement.isCarryingEgg()
 
-		services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
-		movement.returnStartArea(true, cancelled, {
-			maxLaunchSpeed = carrySpeed,
-			sawCarryTrue = sawCarryTrue,
-		})
+		if exitPos then
+			services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
+			local escapeStartedAt = os.clock()
+			movement.moveToAndWait(exitPos, 6, false, function()
+				local carryingNow = movement.isCarryingEgg()
+				if carryingNow then
+					sawCarryTrue = true
+				end
+				if cancelled() then
+					return true
+				end
+				if not carryingNow and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
+					return true
+				end
+				return false
+			end, 30, {
+				noStop = true,
+				dodgeTraps = true,
+				fastLaunch = true,
+				maxLaunchSpeed = carrySpeed,
+			})
+		end
 
-		if not movement.isCarryingEgg() and movement.isInGuardAreas() then
-			movement.waitUntilStanding(cancelled)
+		if not movement.isCarryingEgg() then
+			if movement.isInGuardAreas() then
+				movement.waitUntilStanding(cancelled)
+			end
+			return true
+		end
+
+		if not cancelled() and movement.isCarryingEgg() then
+			movement.returnHome(true, cancelled)
 		end
 
 		return true
