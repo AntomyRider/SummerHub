@@ -67,6 +67,7 @@ local Services = {
 		bountyBunkerAskState = networking:FindFirstChild("RF/BountyBunker/AskState"),
 		christmasEventsAct = networking:FindFirstChild("RE/ChristmasEvents/Act"),
 		christmasEventsAskState = networking:FindFirstChild("RF/ChristmasEvents/AskState"),
+		claimAdventCalendar = networking:FindFirstChild("RF/AdventCalendar/AskClaim"),
 	},
 
 	Modules = {
@@ -99,6 +100,7 @@ local Services = {
 		christmasFlags = safeRequire(flags:FindFirstChild("ChristmasEventsFlags")),
 		christmasMonsters = safeRequire(christmasCtrl and christmasCtrl:FindFirstChild("Monsters")),
 		christmasKit = safeRequire(christmasCtrl and christmasCtrl:FindFirstChild("Kit")),
+		adventCalendarData = safeRequire(data:FindFirstChild("AdventCalendar")),
 	},
 
 	State = {

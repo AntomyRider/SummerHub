@@ -230,6 +230,31 @@ return function(services, config, home, shop, utils, status, setting, events)
 		end,
 	})
 
+	local defaultMaxBell = config.get("maxBell", 0)
+	local maxBell = christmasSection:addInput("maxBell", {
+		title = "Max Bell",
+		description = "Stop Auto Farm Bell when Cursed Bells reach this target (0 = unlimited).",
+		default = (type(defaultMaxBell) == "number" and defaultMaxBell > 0) and tostring(defaultMaxBell) or "",
+		placeholder = "500000",
+		finished = true,
+		callback = function(value)
+			if events and type(events.setMaxBell) == "function" then
+				events.setMaxBell(value)
+			end
+		end,
+	})
+
+	local autoAdventCalendar = christmasSection:addToggle("autoAdventCalendar", {
+		title = "Auto Advent Calendar",
+		description = "Automatically claim daily Advent Calendar rewards and final reward when ready.",
+		default = config.get("autoAdventCalendar", false),
+		callback = function(state)
+			if events and type(events.setAutoAdventCalendar) == "function" then
+				events.setAutoAdventCalendar(state)
+			end
+		end,
+	})
+
 	local fpsCapEnabled = fpsSection:addToggle("fpsCapEnabled", {
 		title = "Enable FPS Cap",
 		description = "Limit client FPS to reduce CPU/GPU usage.",
@@ -333,6 +358,8 @@ return function(services, config, home, shop, utils, status, setting, events)
 			autoClaimRewards = autoClaimRewards,
 			autoSnowStorm = autoSnowStorm,
 			autoFarmBell = autoFarmBell,
+			maxBell = maxBell,
+			autoAdventCalendar = autoAdventCalendar,
 			fpsCapEnabled = fpsCapEnabled,
 			fpsCap = fpsCap,
 			performanceBoost = performanceBoost,

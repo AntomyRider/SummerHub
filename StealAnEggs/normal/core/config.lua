@@ -23,6 +23,8 @@ return function(services)
 		autoClaimRewards = false,
 		autoSnowStorm = false,
 		autoFarmBell = false,
+		maxBell = 0,
+		autoAdventCalendar = false,
 		sellRank = {},
 		rank = {},
 	}

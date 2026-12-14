@@ -541,23 +541,61 @@ return function(services, helper)
 		return true
 	end
 
-	function Movement.returnHome(waitForDelivery, shouldCancel)
-		local myPlot = Movement.getMyPlot()
+	function Movement.returnStartArea(shouldCancel, options)
+		local startArea = Movement.getStartArea()
+		if not startArea then
+			return false
+		end
+
+		local hasOptions = type(options) == "table"
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local refPos = (hasOptions and options.fromPos) or (root and root.Position) or nil
+		local targetPos
+		if hasOptions and options.useCenter == true then
+			targetPos = startArea
+		else
+			targetPos = Movement.getNearestStartAreaPos(refPos) or startArea
+		end
+
+		local stopRadius = (hasOptions and options.stopRadius) or 6
+		local snap = (hasOptions and options.snap ~= nil) and options.snap or false
+		local timeout = (hasOptions and options.timeout) or 30
+
+		if hasOptions and options.wait == false then
+			return Movement.moveTo(targetPos, stopRadius, snap, nil, options)
+		end
+
+		return Movement.moveToAndWait(targetPos, stopRadius, snap, shouldCancel, timeout, options)
+	end
+
+	function Movement.returnHome(shouldCancel, options)
+		local myPlot, plotInfo = Movement.getMyPlot()
 		if not myPlot then
 			return false
 		end
 
-		local homePoint = myPlot:FindFirstChild("SpawnPoint") or myPlot
-		if waitForDelivery then
-			return Movement.moveToAndWait(homePoint, 4, true, function()
-				if shouldCancel and shouldCancel() then
-					return true
-				end
-				return not Movement.isCarryingEgg()
-			end, 30)
+		local hasOptions = type(options) == "table"
+		local stopRadius = (hasOptions and options.stopRadius) or 8
+		local snap = (hasOptions and options.snap ~= nil) and options.snap or true
+		local timeout = (hasOptions and options.timeout) or 25
+
+		if Movement.isInGuardAreas() then
+			local atStart = Movement.returnStartArea(shouldCancel, {
+				stopRadius = 6,
+				snap = true,
+				timeout = timeout,
+			})
+			if not atStart or (shouldCancel and shouldCancel()) then
+				return false
+			end
 		end
 
-		return Movement.moveTo(homePoint)
+		local homePoint = (hasOptions and options.target) or (plotInfo and plotInfo.PetArea) or myPlot:FindFirstChild("SpawnPoint") or myPlot
+		if hasOptions and options.wait == false then
+			return Movement.moveTo(homePoint, stopRadius, snap, nil, options)
+		end
+
+		return Movement.moveToAndWait(homePoint, stopRadius, snap, shouldCancel, timeout, options)
 	end
 
 	return Movement

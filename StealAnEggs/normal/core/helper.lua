@@ -1,8 +1,12 @@
 return function(services)
 	local Players = services.Players
 	local Player = services.Player
+	local ReplicatedStorage = services.ReplicatedStorage
 	local RunService = services.RunService
-	local eggState = services.Modules.eggState
+	local modules = services.Modules or {}
+	local eggState = modules.eggState
+	local winterBiome = modules.winterBiome
+	local christmasConfig = modules.christmasConfig
 
 	local TRAP_PADDING = 3.2
 	local TREADMILL_PADDING = 2.2
@@ -28,6 +32,25 @@ return function(services)
 	local slowAnimConn = nil
 	local cachedAnimChar = nil
 	local cachedAnimator = nil
+
+	local CHRISTMAS_BIOME_KEYS = {
+		"NutcrackerKingdom",
+		"CandycaneForest",
+		"ChristmasVillage",
+		"KrampusCastle",
+	}
+
+	local CHRISTMAS_BIOME_DISPLAY = {
+		NutcrackerKingdom = "Nutcracker Kingdom",
+		CandycaneForest = "Candycane Forest",
+		ChristmasVillage = "Christmas Village",
+		KrampusCastle = "Krampus Castle",
+		StartingArea = "Starting Area",
+	}
+
+	local cachedXmasWorld = nil
+	local cachedXmasCf = nil
+	local cachedXmasSize = nil
 
 	local Helper = {}
 
@@ -619,6 +642,83 @@ return function(services)
 			end
 		end)
 		return true
+	end
+
+	--- Checks whether the player (or given Vector3) is inside ChristmasWorld and returns the zone key & display name.
+	function Helper.getInZones(pos)
+		local checkingLocal = (pos == nil)
+		local checkPos = nil
+		if typeof(pos) == "Vector3" then
+			checkPos = pos
+		elseif typeof(pos) == "CFrame" then
+			checkPos = pos.Position
+		else
+			local char = Player and Player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				checkPos = root.Position
+			end
+		end
+
+		if checkingLocal and Player then
+			local biomeAttrName = (christmasConfig and christmasConfig.BiomeAttribute) or "ChristmasBiome"
+			local biomeAttr = Player:GetAttribute(biomeAttrName)
+			if type(biomeAttr) == "string" and biomeAttr ~= "" then
+				return true, biomeAttr, CHRISTMAS_BIOME_DISPLAY[biomeAttr] or biomeAttr
+			end
+		end
+
+		if checkPos then
+			if ReplicatedStorage then
+				for _, key in ipairs(CHRISTMAS_BIOME_KEYS) do
+					local cf = ReplicatedStorage:GetAttribute("MiningBiome" .. key)
+					local sz = ReplicatedStorage:GetAttribute("MiningBiome" .. key .. "Size")
+					if typeof(cf) == "CFrame" and typeof(sz) == "Vector3" then
+						local rel = cf:PointToObjectSpace(checkPos)
+						if math.abs(rel.X) <= sz.X * 0.5 and math.abs(rel.Z) <= sz.Z * 0.5 then
+							return true, key, CHRISTMAS_BIOME_DISPLAY[key] or key
+						end
+					end
+				end
+			end
+
+			if winterBiome and type(winterBiome.InLane) == "function" then
+				local okLane, inLane = pcall(winterBiome.InLane, checkPos)
+				if okLane and inLane == true then
+					return true, "ChristmasLane", "Christmas World"
+				end
+			end
+
+			local xmasWorld = workspace:FindFirstChild("ChristmasWorld")
+			if xmasWorld and xmasWorld:IsA("Model") then
+				if xmasWorld ~= cachedXmasWorld or not cachedXmasCf or not cachedXmasSize then
+					local okBox, cf, size = pcall(xmasWorld.GetBoundingBox, xmasWorld)
+					if okBox and typeof(cf) == "CFrame" and typeof(size) == "Vector3" then
+						cachedXmasWorld = xmasWorld
+						cachedXmasCf = cf
+						cachedXmasSize = size
+					end
+				end
+				if cachedXmasCf and cachedXmasSize then
+					local rel = cachedXmasCf:PointToObjectSpace(checkPos)
+					if math.abs(rel.X) <= (cachedXmasSize.X * 0.5 + 30)
+						and math.abs(rel.Z) <= (cachedXmasSize.Z * 0.5 + 30)
+						and math.abs(rel.Y) <= (cachedXmasSize.Y * 0.5 + 80) then
+						return true, "StartingArea", CHRISTMAS_BIOME_DISPLAY.StartingArea
+					end
+				end
+			end
+		end
+
+		if checkingLocal and Player then
+			local insideAttrName = (winterBiome and winterBiome.PlayerAttributes and winterBiome.PlayerAttributes.Inside)
+				or "InWinterBiome"
+			if Player:GetAttribute(insideAttrName) == true then
+				return true, "ChristmasWorld", "Christmas World"
+			end
+		end
+
+		return false, nil, nil
 	end
 
 	return Helper

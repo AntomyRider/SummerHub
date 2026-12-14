@@ -112,6 +112,7 @@ config.runAutoStart({
 	autoClaimRewards = utils.startClaimRewardsLoop,
 	autoSnowStorm = events.startSnowStormLoop,
 	autoFarmBell = events.startAutoFarmBellLoop,
+	autoAdventCalendar = events.startAdventCalendarLoop,
 	fpsCapEnabled = setting.applyFpsCap,
 	performanceBoost = setting.startPerformanceBoost,
 	hideEggEffects = setting.startHideEggEffects,
