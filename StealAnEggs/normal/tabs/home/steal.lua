@@ -16,6 +16,7 @@ return function(ctx)
 	local PREFIRE_INTERVAL = 0.05
 	local MAX_INFLIGHT_STEALS = 6
 	local HOLD_GRAB_TIMEOUT = 0.9
+	local MAX_REGRAB_ATTEMPTS = 5
 
 	local stealRunId = 0
 
@@ -112,188 +113,214 @@ return function(ctx)
 			return startAreaPos
 		end
 
-		local grabConfirmedByRemote = false
-		local grabConfirmedByState = movement.isCarryingEgg()
-		local grabPhaseActive = true
-		local lastFireAt = 0
-		local inFlight = 0
 		local payload = buildCarryPayload(target.eggId)
 
-		local carryConn = nil
-		if not grabConfirmedByState and eggState.CarryChanged and typeof(eggState.CarryChanged.Connect) == "function" then
-			carryConn = eggState.CarryChanged:Connect(function(state)
-				if type(state) == "table" and state.IsCarrying == true then
+		for attempt = 1, MAX_REGRAB_ATTEMPTS do
+			if cancelled() then
+				return false
+			end
+
+			local grabConfirmedByRemote = false
+			local grabConfirmedByState = movement.isCarryingEgg()
+			local grabPhaseActive = true
+			local lastFireAt = 0
+			local inFlight = 0
+
+			local carryConn = nil
+			if not grabConfirmedByState and eggState.CarryChanged and typeof(eggState.CarryChanged.Connect) == "function" then
+				carryConn = eggState.CarryChanged:Connect(function(state)
+					if type(state) == "table" and state.IsCarrying == true then
+						grabConfirmedByState = true
+					end
+				end)
+			end
+
+			local function cleanupCarryConn()
+				grabPhaseActive = false
+				if carryConn then
+					carryConn:Disconnect()
+					carryConn = nil
+				end
+			end
+
+			local function isGrabbed()
+				if not grabConfirmedByState and movement.isCarryingEgg() then
 					grabConfirmedByState = true
 				end
-			end)
-		end
+				return grabConfirmedByState or grabConfirmedByRemote
+			end
 
-		local function cleanupCarryConn()
-			grabPhaseActive = false
-			if carryConn then
-				carryConn:Disconnect()
-				carryConn = nil
-			end
-		end
-
-		local function isGrabbed()
-			if not grabConfirmedByState and movement.isCarryingEgg() then
-				grabConfirmedByState = true
-			end
-			return grabConfirmedByState or grabConfirmedByRemote
-		end
-
-		local function tryRapidFire(rootPos, eggPos)
-			if not grabPhaseActive or isGrabbed() or cancelled() then
-				return false
-			end
-			if not movement.isInGuardAreas() then
-				return false
-			end
-			local _, stealable = getLiveEggInfo()
-			if not stealable then
-				return false
-			end
-			local flatDist = Vector3.new(eggPos.X - rootPos.X, 0, eggPos.Z - rootPos.Z).Magnitude
-			if flatDist > PREFIRE_RANGE then
-				return false
-			end
-			local now = os.clock()
-			if (now - lastFireAt) < PREFIRE_INTERVAL or inFlight >= MAX_INFLIGHT_STEALS then
-				return false
-			end
-			lastFireAt = now
-			inFlight += 1
-			task.spawn(function()
-				local okCall, okRes = pcall(function()
-					return stealRemote:InvokeServer(payload)
-				end)
-				inFlight -= 1
-				if grabPhaseActive and okCall and okRes == true then
-					grabConfirmedByRemote = true
+			local function tryRapidFire(rootPos, eggPos)
+				if not grabPhaseActive or isGrabbed() or cancelled() then
+					return false
 				end
-			end)
-			return true
-		end
-
-		local eggTarget = function()
-			local eggPos = getLiveEggInfo()
-			if not eggPos then
-				return nil
-			end
-			return computeCloseTarget(eggPos, resolveExitPos(eggPos))
-		end
-
-		local moveOptions = {
-			dynamic = true,
-			noStop = true,
-			cancelNoStop = true,
-			canArrive = function()
+				if not movement.isInGuardAreas() then
+					return false
+				end
 				local _, stealable = getLiveEggInfo()
-				return stealable
-			end,
-			onTick = function(rootPos)
-				local eggPos = getLiveEggInfo()
-				if eggPos then
-					tryRapidFire(rootPos, eggPos)
+				if not stealable then
+					return false
 				end
-			end,
-		}
-
-		local arrived = movement.moveToAndWait(eggTarget, true, function()
-			if cancelled() or isGrabbed() then
+				local flatDist = Vector3.new(eggPos.X - rootPos.X, 0, eggPos.Z - rootPos.Z).Magnitude
+				if flatDist > PREFIRE_RANGE then
+					return false
+				end
+				local now = os.clock()
+				if (now - lastFireAt) < PREFIRE_INTERVAL or inFlight >= MAX_INFLIGHT_STEALS then
+					return false
+				end
+				lastFireAt = now
+				inFlight += 1
+				task.spawn(function()
+					local okCall, okRes = pcall(function()
+						return stealRemote:InvokeServer(payload)
+					end)
+					inFlight -= 1
+					if grabPhaseActive and okCall and okRes == true then
+						grabConfirmedByRemote = true
+					end
+				end)
 				return true
 			end
-			if helper then
-				return not helper.isEggTrackable(target.eggId)
-			end
-			return eggState.ReadFieldEgg(target.eggId) == nil
-		end, 30, moveOptions)
 
-		if cancelled() then
-			cleanupCarryConn()
-			return false
-		end
-		if not arrived and not isGrabbed() then
-			cleanupCarryConn()
-			return true
-		end
-
-		if not isGrabbed() and arrived then
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local rootPos = root and root.Position or target.position
-			local exitPos = resolveExitPos(rootPos)
-			if exitPos then
-				movement.facePosition(exitPos)
-			end
-			if root and not root.Anchored and root.AssemblyMass < math.huge then
-				root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
-			end
-
-			local holdDeadline = os.clock() + HOLD_GRAB_TIMEOUT
-			while os.clock() < holdDeadline do
-				if isGrabbed() or cancelled() then
-					break
+			local eggTarget = function()
+				local eggPos = getLiveEggInfo()
+				if not eggPos then
+					return nil
 				end
-				local livePos, stillStealable = getLiveEggInfo()
-				if not stillStealable or not livePos then
-					break
-				end
-				local c = player.Character
-				local r = c and c:FindFirstChild("HumanoidRootPart")
-				tryRapidFire(r and r.Position or rootPos, livePos)
-				RunService.Heartbeat:Wait()
+				return computeCloseTarget(eggPos, resolveExitPos(eggPos))
 			end
-		end
 
-		cleanupCarryConn()
+			local moveOptions = {
+				dynamic = true,
+				noStop = true,
+				cancelNoStop = true,
+				canArrive = function()
+					local _, stealable = getLiveEggInfo()
+					return stealable
+				end,
+				onTick = function(rootPos)
+					local eggPos = getLiveEggInfo()
+					if eggPos then
+						tryRapidFire(rootPos, eggPos)
+					end
+				end,
+			}
 
-		if cancelled() then
-			return false
-		end
-		if not isGrabbed() then
-			if movement.isInGuardAreas() then
-				movement.waitUntilStanding(cancelled)
-			end
-			return true
-		end
-
-		local carrySpeed = target.speedInfo and target.speedInfo.carrySpeed or nil
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local rootPos = root and root.Position or target.position
-		local sawCarryTrue = grabConfirmedByState or movement.isCarryingEgg()
-
-		if startArea then
-			services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
-			local escapeStartedAt = os.clock()
-			movement.returnStartArea(function()
-				local carryingNow = movement.isCarryingEgg()
-				if carryingNow then
-					sawCarryTrue = true
-				end
-				if cancelled() then
+			local arrived = movement.moveToAndWait(eggTarget, true, function()
+				if cancelled() or isGrabbed() then
 					return true
 				end
-				if not carryingNow and movement.isInGuardAreas() and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
-					return true
+				if helper then
+					return not helper.isEggTrackable(target.eggId)
 				end
+				return eggState.ReadFieldEgg(target.eggId) == nil
+			end, 30, moveOptions)
+
+			if cancelled() then
+				cleanupCarryConn()
 				return false
-			end, {
-				useCenter = true,
-				snap = true,
-				timeout = 30,
-				noStop = false,
-				fastLaunch = true,
-				maxLaunchSpeed = carrySpeed,
-			})
-		end
-
-		if not movement.isCarryingEgg() then
-			if movement.isInGuardAreas() then
-				movement.waitUntilStanding(cancelled)
 			end
+			if not arrived and not isGrabbed() then
+				cleanupCarryConn()
+				return true
+			end
+
+			if not isGrabbed() and arrived then
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local rootPos = root and root.Position or target.position
+				local exitPos = resolveExitPos(rootPos)
+				if exitPos then
+					movement.facePosition(exitPos)
+				end
+				if root and not root.Anchored and root.AssemblyMass < math.huge then
+					root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+				end
+
+				local holdDeadline = os.clock() + HOLD_GRAB_TIMEOUT
+				while os.clock() < holdDeadline do
+					if isGrabbed() or cancelled() then
+						break
+					end
+					local livePos, stillStealable = getLiveEggInfo()
+					if not stillStealable or not livePos then
+						break
+					end
+					local c = player.Character
+					local r = c and c:FindFirstChild("HumanoidRootPart")
+					tryRapidFire(r and r.Position or rootPos, livePos)
+					RunService.Heartbeat:Wait()
+				end
+			end
+
+			cleanupCarryConn()
+
+			if cancelled() then
+				return false
+			end
+			if not isGrabbed() then
+				if helper and type(helper.cancelKnockback) == "function" then
+					helper.cancelKnockback()
+				end
+				if movement.isInGuardAreas() then
+					movement.waitUntilStanding(cancelled)
+				end
+				if attempt < MAX_REGRAB_ATTEMPTS and not cancelled() and helper and helper.isEggTrackable(target.eggId) then
+					services.setTask("Re-grabbing " .. tostring(target.rarity) .. " Egg", tostring(target.name))
+					continue
+				end
+				return true
+			end
+
+			local carrySpeed = target.speedInfo and target.speedInfo.carrySpeed or nil
+			local sawCarryTrue = grabConfirmedByState or movement.isCarryingEgg()
+
+			if startArea then
+				services.setTask("Delivering " .. tostring(target.rarity) .. " Egg", "Returning to StartArea")
+				local escapeStartedAt = os.clock()
+				movement.returnStartArea(function()
+					local carryingNow = movement.isCarryingEgg()
+					if carryingNow then
+						sawCarryTrue = true
+					end
+					if cancelled() then
+						return true
+					end
+					if not carryingNow and movement.isInGuardAreas() and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
+						return true
+					end
+					return false
+				end, {
+					useCenter = true,
+					snap = true,
+					timeout = 30,
+					noStop = false,
+					fastLaunch = true,
+					maxLaunchSpeed = carrySpeed,
+				})
+			end
+
+			if cancelled() then
+				return false
+			end
+
+			if not movement.isCarryingEgg() then
+				if movement.isInGuardAreas() then
+					if helper and type(helper.cancelKnockback) == "function" then
+						helper.cancelKnockback()
+					end
+					movement.waitUntilStanding(cancelled)
+					local canRegrab = (helper and helper.isEggTrackable(target.eggId))
+						or (not helper and eggState.ReadFieldEgg(target.eggId) ~= nil)
+					if not cancelled() and attempt < MAX_REGRAB_ATTEMPTS and canRegrab then
+						services.setTask("Re-grabbing " .. tostring(target.rarity) .. " Egg", tostring(target.name))
+						continue
+					end
+				end
+				return true
+			end
+
 			return true
 		end
 
@@ -303,6 +330,9 @@ return function(ctx)
 	function Home.stopStealLoop()
 		stealRunId += 1
 		movement.stopMove()
+		if helper and type(helper.setAntiKnockback) == "function" then
+			helper.setAntiKnockback(false)
+		end
 		services.setTask("Idle", "")
 		syncActiveHighlight()
 	end
@@ -310,6 +340,9 @@ return function(ctx)
 	function Home.startStealLoop()
 		stealRunId += 1
 		syncActiveHighlight()
+		if helper and type(helper.setAntiKnockback) == "function" then
+			helper.setAntiKnockback(true)
+		end
 		local myRunId = stealRunId
 
 		task.spawn(function()

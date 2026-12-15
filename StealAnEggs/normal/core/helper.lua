@@ -30,6 +30,9 @@ return function(services)
 	local slowAnimConn = nil
 	local cachedAnimChar = nil
 	local cachedAnimator = nil
+	local antiKnockbackActive = false
+	local antiKnockbackConn = nil
+	local antiKnockbackCharConn = nil
 
 	local CHRISTMAS_BIOME_KEYS = {
 		"NutcrackerKingdom",
@@ -630,6 +633,100 @@ return function(services)
 		end
 
 		return false, nil, nil
+	end
+
+	-- Anti-Knockback / Ragdoll Cancel (client-side limp & physics recovery)
+	local function applyAntiKnockbackStates(character, disable)
+		local hum = character and character:FindFirstChildOfClass("Humanoid")
+		if not hum then
+			return false
+		end
+		local enabled = not disable
+		pcall(hum.SetStateEnabled, hum, Enum.HumanoidStateType.Physics, enabled)
+		pcall(hum.SetStateEnabled, hum, Enum.HumanoidStateType.Ragdoll, enabled)
+		pcall(hum.SetStateEnabled, hum, Enum.HumanoidStateType.FallingDown, enabled)
+		return true
+	end
+
+	function Helper.cancelKnockback()
+		local char = Player and Player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not hum or not root or hum.Health <= 0 then
+			return false
+		end
+
+		local state = hum:GetState()
+		local isRagdolled = hum.PlatformStand
+			or state == Enum.HumanoidStateType.Physics
+			or state == Enum.HumanoidStateType.Ragdoll
+			or state == Enum.HumanoidStateType.FallingDown
+
+		local cleaned = false
+		for _, desc in ipairs(char:GetDescendants()) do
+			if desc.Name == "RagdollLocalLimp" then
+				cleaned = true
+				pcall(desc.Destroy, desc)
+			elseif desc:IsA("Motor6D") and not desc.Enabled and desc:FindFirstAncestorOfClass("Tool") == nil then
+				cleaned = true
+				desc.Enabled = true
+			end
+		end
+
+		if isRagdolled or cleaned then
+			hum.PlatformStand = false
+			hum.Sit = false
+			pcall(hum.ChangeState, hum, Enum.HumanoidStateType.GettingUp)
+			if root:IsA("BasePart") then
+				root.CanCollide = true
+				if not root.Anchored and root.AssemblyMass < math.huge then
+					root.AssemblyAngularVelocity = Vector3.zero
+					local vel = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(0, math.min(vel.Y, 0), 0)
+				end
+			end
+			return true
+		end
+
+		return false
+	end
+
+	function Helper.setAntiKnockback(active)
+		antiKnockbackActive = (active == true)
+		if antiKnockbackActive then
+			applyAntiKnockbackStates(Player and Player.Character or nil, true)
+			Helper.cancelKnockback()
+			if not antiKnockbackCharConn and Player and Player.CharacterAdded then
+				antiKnockbackCharConn = Player.CharacterAdded:Connect(function(char)
+					if antiKnockbackActive then
+						char:WaitForChild("Humanoid", 5)
+						if antiKnockbackActive then
+							applyAntiKnockbackStates(char, true)
+						end
+					end
+				end)
+			end
+			if not antiKnockbackConn and RunService then
+				antiKnockbackConn = RunService.Heartbeat:Connect(function()
+					if not antiKnockbackActive then
+						return
+					end
+					applyAntiKnockbackStates(Player and Player.Character or nil, true)
+					Helper.cancelKnockback()
+				end)
+			end
+		else
+			if antiKnockbackConn then
+				antiKnockbackConn:Disconnect()
+				antiKnockbackConn = nil
+			end
+			if antiKnockbackCharConn then
+				antiKnockbackCharConn:Disconnect()
+				antiKnockbackCharConn = nil
+			end
+			applyAntiKnockbackStates(Player and Player.Character or nil, false)
+		end
+		return antiKnockbackActive
 	end
 
 	return Helper
