@@ -6,6 +6,7 @@ return function(services, helper)
 	local speedProjection = services.Modules.speedProjection
 	local treadmillUtil = services.Modules.treadmillUtil
 
+	local ARRIVE_DIST = 2
 	local moveConn = nil
 	local moveToken = 0
 
@@ -223,7 +224,7 @@ return function(services, helper)
 		end
 	end
 
-	function Movement.moveTo(target, stopRadius, snap, onArrived, options)
+	function Movement.moveTo(target, snap, onArrived, options)
 		local pos = Movement.resolvePath(target)
 		if not pos then
 			return false
@@ -236,7 +237,6 @@ return function(services, helper)
 			return false
 		end
 
-		stopRadius = stopRadius or 2
 		if snap == nil then
 			snap = true
 		end
@@ -295,7 +295,8 @@ return function(services, helper)
 		end
 
 		local initialCanArrive = (canArriveFn == nil) or (canArriveFn() == true)
-		if initialCanArrive and getFlatDist(pos) <= stopRadius then
+		local initialStep = humanoid.WalkSpeed * (1 / 60) * 1.2
+		if initialCanArrive and getFlatDist(pos) <= math.max(ARRIVE_DIST, initialStep) then
 			finishArrival(resolveSafeSnap(pos))
 			return true
 		end
@@ -342,7 +343,7 @@ return function(services, helper)
 			end
 
 			local canArrive = (canArriveFn == nil) or (canArriveFn() == true)
-			if canArrive and dist <= math.max(stopRadius, nextStep) then
+			if canArrive and dist <= math.max(ARRIVE_DIST, nextStep) then
 				finishArrival(resolveSafeSnap(pos))
 				return
 			end
@@ -361,10 +362,10 @@ return function(services, helper)
 		return true
 	end
 
-	function Movement.moveToAndWait(target, stopRadius, snap, shouldCancel, timeout, options)
+	function Movement.moveToAndWait(target, snap, shouldCancel, timeout, options)
 		local cancelNoStop = type(options) == "table" and options.cancelNoStop == true
 		local arrived = false
-		local started = Movement.moveTo(target, stopRadius, snap, function()
+		local started = Movement.moveTo(target, snap, function()
 			arrived = true
 		end, options)
 		if not started then
@@ -538,15 +539,14 @@ return function(services, helper)
 			targetPos = Movement.getNearestStartAreaPos(refPos) or startArea
 		end
 
-		local stopRadius = (hasOptions and options.stopRadius) or 6
 		local snap = (hasOptions and options.snap ~= nil) and options.snap or false
 		local timeout = (hasOptions and options.timeout) or 30
 
 		if hasOptions and options.wait == false then
-			return Movement.moveTo(targetPos, stopRadius, snap, nil, options)
+			return Movement.moveTo(targetPos, snap, nil, options)
 		end
 
-		return Movement.moveToAndWait(targetPos, stopRadius, snap, shouldCancel, timeout, options)
+		return Movement.moveToAndWait(targetPos, snap, shouldCancel, timeout, options)
 	end
 
 	function Movement.returnHome(shouldCancel, options)
@@ -556,13 +556,11 @@ return function(services, helper)
 		end
 
 		local hasOptions = type(options) == "table"
-		local stopRadius = (hasOptions and options.stopRadius) or 8
 		local snap = (hasOptions and options.snap ~= nil) and options.snap or true
 		local timeout = (hasOptions and options.timeout) or 25
 
 		if Movement.isInGuardAreas() then
 			local atStart = Movement.returnStartArea(shouldCancel, {
-				stopRadius = 6,
 				snap = true,
 				timeout = timeout,
 			})
@@ -573,10 +571,10 @@ return function(services, helper)
 
 		local homePoint = (hasOptions and options.target) or (plotInfo and plotInfo.PetArea) or myPlot:FindFirstChild("SpawnPoint") or myPlot
 		if hasOptions and options.wait == false then
-			return Movement.moveTo(homePoint, stopRadius, snap, nil, options)
+			return Movement.moveTo(homePoint, snap, nil, options)
 		end
 
-		return Movement.moveToAndWait(homePoint, stopRadius, snap, shouldCancel, timeout, options)
+		return Movement.moveToAndWait(homePoint, snap, shouldCancel, timeout, options)
 	end
 
 	return Movement

@@ -17,7 +17,7 @@ return function(ctx)
 		local myPlot = movement.getMyPlot()
 		if myPlot then
 			services.setTask("Training", "Running on treadmill")
-			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot, nil, nil, nil, { avoidTreadmills = false })
+			return movement.moveTo(myPlot:FindFirstChild("TreadmillBottom") or myPlot, nil, nil, { avoidTreadmills = false })
 		end
 		return false
 	end

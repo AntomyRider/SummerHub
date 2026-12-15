@@ -345,7 +345,7 @@ return function(ctx)
 		return Vector3.new(537.3, 67.6, -324)
 	end
 
-	local function walkTo(target, stopRadius, cancelled, timeout, indoors)
+	local function walkTo(target, cancelled, timeout, indoors)
 		if cancelled and cancelled() then
 			return false
 		end
@@ -353,7 +353,7 @@ return function(ctx)
 			avoidTreadmills = not indoors,
 			noSlide = true,
 		}
-		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
+		return movement.moveToAndWait(target, false, cancelled, timeout or 25, opts)
 	end
 
 	--- Engages a Bunker boss at auto-swing range while rapidly swapping all Bats/Swords.
@@ -399,10 +399,10 @@ return function(ctx)
 					dynamic = true,
 					onTick = tickCombat,
 				}
-				movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 12, approachOpts)
+				movement.moveToAndWait(bossPart, false, combatCancel, 12, approachOpts)
 				task.wait(0.05)
 			elseif flatDist > (engageRadius + 2) then
-				movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 4, {
+				movement.moveToAndWait(bossPart, false, combatCancel, 4, {
 					dynamic = true,
 					avoidTreadmills = false,
 					noSlide = true,
@@ -643,7 +643,7 @@ return function(ctx)
 		if not battery.Done then
 			if not battery.Carrying and typeof(spots.Battery) == "Vector3" then
 				services.setTask("SnowStorm: Battery", "Picking up battery")
-				walkTo(spots.Battery, 7, cancelled, 15, true)
+				walkTo(spots.Battery, cancelled, 15, true)
 				if cancelled() then
 					return true
 				end
@@ -653,7 +653,7 @@ return function(ctx)
 			end
 			if typeof(spots.Socket) == "Vector3" then
 				services.setTask("SnowStorm: Battery", "Socketing battery")
-				walkTo(spots.Socket, 7, cancelled, 15, true)
+				walkTo(spots.Socket, cancelled, 15, true)
 				if cancelled() then
 					return true
 				end
@@ -663,7 +663,7 @@ return function(ctx)
 			end
 		elseif not battery.Looted and typeof(spots.BatteryLoot) == "Vector3" then
 			services.setTask("SnowStorm: Battery", "Looting battery chest")
-			walkTo(spots.BatteryLoot, 7, cancelled, 15, true)
+			walkTo(spots.BatteryLoot, cancelled, 15, true)
 			if cancelled() then
 				return true
 			end
@@ -679,7 +679,7 @@ return function(ctx)
 			return false
 		end
 		services.setTask("SnowStorm: Safe", "Cracking safe")
-		walkTo(spots.Safe, 7, cancelled, 15, true)
+		walkTo(spots.Safe, cancelled, 15, true)
 		if cancelled() then
 			return true
 		end
@@ -706,7 +706,7 @@ return function(ctx)
 				return false
 			end
 			services.setTask("SnowStorm: Code Gate", "Unlocking code gate")
-			walkTo(spots.AlienEntry, 10, cancelled, 15, true)
+			walkTo(spots.AlienEntry, cancelled, 15, true)
 			if cancelled() then
 				return true
 			end
@@ -742,7 +742,7 @@ return function(ctx)
 		end
 		if alien.Open and not alien.Looted and typeof(spots.Treasure) == "Vector3" then
 			services.setTask("SnowStorm: Treasure", "Looting alien cache")
-			walkTo(spots.Treasure, 7, cancelled, 15, true)
+			walkTo(spots.Treasure, cancelled, 15, true)
 			if cancelled() then
 				return true
 			end
@@ -760,7 +760,7 @@ return function(ctx)
 		if not vault.Open and typeof(spots.Vault) == "Vector3" and Events.findKeycard() ~= nil then
 			services.setTask("SnowStorm: Vault", "Unlocking vault")
 			equipKeycard()
-			walkTo(spots.Vault, 7, cancelled, 15, true)
+			walkTo(spots.Vault, cancelled, 15, true)
 			if cancelled() then
 				return true
 			end
@@ -772,7 +772,7 @@ return function(ctx)
 		end
 		if vault.Open and not vault.Claimed and typeof(spots.VaultLoot) == "Vector3" then
 			services.setTask("SnowStorm: Vault", "Claiming vault loot")
-			walkTo(spots.VaultLoot, 7, cancelled, 15, true)
+			walkTo(spots.VaultLoot, cancelled, 15, true)
 			if cancelled() then
 				return true
 			end
@@ -791,7 +791,7 @@ return function(ctx)
 		local info = Events.getSnowEvents()
 		local exitNode = info.room and info.room:FindFirstChild("BountyExit", true)
 		if exitNode then
-			walkTo(exitNode, 8, cancelled, 12, true)
+			walkTo(exitNode, cancelled, 12, true)
 		end
 		if not cancelled() then
 			bountyHuntAct:FireServer("Exit")
@@ -852,7 +852,7 @@ return function(ctx)
 						local smashCycler = createWeaponCycler()
 						smashCycler.step()
 						suppressSwingAnimations()
-						walkTo(smash.pos, 4.5, isStopped, 8, true)
+						walkTo(smash.pos, isStopped, 8, true)
 						local smashDeadline = os.clock() + 2.2
 						while os.clock() < smashDeadline and not isStopped() and isAlive() do
 							if smash.part and (not smash.part.Parent or (smash.part:GetAttribute("Health") or 0) <= 0) then
@@ -933,7 +933,7 @@ return function(ctx)
 
 		if info.turnInDue then
 			services.setTask("SnowStorm: Turn In", "Returning to Gunner")
-			local atGunner = walkTo(getGunnerPosition(), 10, cancelled, 25, false)
+			local atGunner = walkTo(getGunnerPosition(), cancelled, 25, false)
 			if atGunner and not cancelled() and bountyHuntAct then
 				bountyHuntAct:FireServer("TurnIn")
 				task.wait(0.6)
@@ -943,7 +943,7 @@ return function(ctx)
 
 		if not info.gunnerMet or (not info.kitHeld and (info.stage == "Tracking" or info.stage == "Dug")) then
 			services.setTask("SnowStorm: Gunner", (not info.gunnerMet) and "Meeting Gunner" or "Claiming Shovel Kit")
-			local atGunner = walkTo(getGunnerPosition(), 10, cancelled, 25, false)
+			local atGunner = walkTo(getGunnerPosition(), cancelled, 25, false)
 			if atGunner and not cancelled() and bountyHuntAct then
 				if not info.gunnerMet then
 					bountyHuntAct:FireServer("GunnerMet")
@@ -963,7 +963,7 @@ return function(ctx)
 
 		if info.stage == "Tracking" then
 			services.setTask("SnowStorm: Digging Bunker", tostring(info.targetId))
-			local arrived = walkTo(info.spotPos, 10, cancelled, 30, false)
+			local arrived = walkTo(info.spotPos, cancelled, 30, false)
 			if not arrived or cancelled() then
 				return false
 			end
@@ -986,7 +986,7 @@ return function(ctx)
 
 		if info.stage == "Dug" then
 			services.setTask("SnowStorm: Unlocking Hatch", tostring(info.targetId))
-			local arrived = walkTo(info.spotPos, 10, cancelled, 30, false)
+			local arrived = walkTo(info.spotPos, cancelled, 30, false)
 			if not arrived or cancelled() then
 				return false
 			end
@@ -1012,7 +1012,7 @@ return function(ctx)
 
 		if info.stage == "Unlocked" then
 			services.setTask("SnowStorm: Entering Bunker", tostring(info.targetId))
-			local arrived = walkTo(info.spotPos, 10, cancelled, 30, false)
+			local arrived = walkTo(info.spotPos, cancelled, 30, false)
 			if not arrived or cancelled() then
 				return false
 			end

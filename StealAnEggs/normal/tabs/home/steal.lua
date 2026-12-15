@@ -55,10 +55,9 @@ return function(ctx)
 				return cancelled() or (not movement.isCarryingEgg() and movement.isInGuardAreas())
 			end, {
 				useCenter = true,
-				stopRadius = 4,
-				snap = false,
+				snap = true,
 				timeout = 30,
-				noStop = true,
+				noStop = false,
 				fastLaunch = true,
 			})
 			if not movement.isCarryingEgg() and movement.isInGuardAreas() then
@@ -85,7 +84,6 @@ return function(ctx)
 		if startArea then
 			local atStart = movement.returnStartArea(cancelled, {
 				useCenter = true,
-				stopRadius = 4,
 				snap = true,
 				timeout = 20,
 				noStop = true,
@@ -202,7 +200,7 @@ return function(ctx)
 			end,
 		}
 
-		local arrived = movement.moveToAndWait(eggTarget, 2.0, true, function()
+		local arrived = movement.moveToAndWait(eggTarget, true, function()
 			if cancelled() or isGrabbed() then
 				return true
 			end
@@ -284,10 +282,9 @@ return function(ctx)
 				return false
 			end, {
 				useCenter = true,
-				stopRadius = 4,
-				snap = false,
+				snap = true,
 				timeout = 30,
-				noStop = true,
+				noStop = false,
 				fastLaunch = true,
 				maxLaunchSpeed = carrySpeed,
 			})

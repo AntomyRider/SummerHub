@@ -80,7 +80,6 @@ return function(ctx)
 
 			local atPlot = movement.returnHome(cancelled, {
 				target = plotInfo.PetArea,
-				stopRadius = 8,
 				snap = true,
 				timeout = 25,
 			})

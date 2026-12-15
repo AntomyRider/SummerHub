@@ -241,7 +241,7 @@ return function(ctx)
 		return list, lookup
 	end
 
-	local function walkTo(target, stopRadius, cancelled, timeout, indoors, extraOpts)
+	local function walkTo(target, cancelled, timeout, indoors, extraOpts)
 		if cancelled and cancelled() then
 			return false
 		end
@@ -254,7 +254,7 @@ return function(ctx)
 				opts[k] = v
 			end
 		end
-		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
+		return movement.moveToAndWait(target, false, cancelled, timeout or 25, opts)
 	end
 
 	local function getRuntimeFolder()
@@ -398,7 +398,7 @@ return function(ctx)
 
 		local portalPos = getPortalPosition()
 		services.setTask("Christmas: Entering World", "Walking to Winter Portal")
-		walkTo(portalPos, 2.5, cancelled, 30, false)
+		walkTo(portalPos, cancelled, 30, false)
 		if cancelled and cancelled() then
 			return false
 		end
@@ -412,7 +412,7 @@ return function(ctx)
 			if curRoot then
 				local dist = Vector3.new(portalPos.X - curRoot.Position.X, 0, portalPos.Z - curRoot.Position.Z).Magnitude
 				if dist > 1.5 and dist < 20 then
-					movement.moveToAndWait(portalPos, 1.5, false, function()
+					movement.moveToAndWait(portalPos, false, function()
 						return isInsideChristmasWorld() or (cancelled and cancelled())
 					end, 1.5, { avoidTreadmills = true, noSlide = true })
 				end
@@ -480,13 +480,13 @@ return function(ctx)
 
 			local flatDist = Vector3.new(livePos.X - root.Position.X, 0, livePos.Z - root.Position.Z).Magnitude
 			if flatDist > 16 then
-				walkTo(getLivePos, engageRadius, combatCancel, 12, true, {
+				walkTo(getLivePos, combatCancel, 12, true, {
 					dynamic = true,
 					onTick = tickCombat,
 				})
 				task.wait(0.05)
 			elseif flatDist > (engageRadius + 2) then
-				movement.moveToAndWait(getLivePos, engageRadius, false, combatCancel, 4, {
+				movement.moveToAndWait(getLivePos, false, combatCancel, 4, {
 					dynamic = true,
 					avoidTreadmills = false,
 					noSlide = true,
@@ -564,7 +564,7 @@ return function(ctx)
 		end
 
 		services.setTask("Christmas: Searching", BIOME_KEY_TO_DISPLAY[biomeKey] or biomeKey)
-		walkTo(targetPos, 24, function()
+		walkTo(targetPos, function()
 			if cancelled() or not isInsideChristmasWorld() then
 				return true
 			end
