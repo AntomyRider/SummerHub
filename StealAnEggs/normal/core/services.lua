@@ -6,7 +6,6 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local MaterialService = game:GetService("MaterialService")
 local CollectionService = game:GetService("CollectionService")
-local PathfindingService = game:GetService("PathfindingService")
 
 local function safeRequire(inst)
 	if inst and inst:IsA("ModuleScript") then
@@ -44,7 +43,6 @@ local Services = {
 	Lighting = Lighting,
 	MaterialService = MaterialService,
 	CollectionService = CollectionService,
-	PathfindingService = PathfindingService,
 
 	Remotes = {
 		upgradeHome = networking:WaitForChild("RE/Homestead/AskBaseTierRaise"),

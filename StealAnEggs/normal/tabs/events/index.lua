@@ -1,9 +1,4 @@
-return function(services, config, movement, helper, home, findPath, import)
-	if type(findPath) == "function" and import == nil then
-		import = findPath
-		findPath = nil
-	end
-
+return function(services, config, movement, helper, home, import)
 	local Events = {}
 
 	local ctx = {
@@ -12,7 +7,6 @@ return function(services, config, movement, helper, home, findPath, import)
 		movement = movement,
 		helper = helper,
 		home = home,
-		findPath = findPath,
 		Events = Events,
 	}
 

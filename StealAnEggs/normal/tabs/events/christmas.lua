@@ -4,7 +4,6 @@ return function(ctx)
 	local movement = ctx.movement
 	local helper = ctx.helper
 	local home = ctx.home
-	local findPath = ctx.findPath
 	local Events = ctx.Events
 
 	local player = services.Player
@@ -248,16 +247,12 @@ return function(ctx)
 		end
 		local opts = {
 			avoidTreadmills = not indoors,
-			dodgeTraps = false,
 			noSlide = true,
 		}
 		if type(extraOpts) == "table" then
 			for k, v in pairs(extraOpts) do
 				opts[k] = v
 			end
-		end
-		if findPath and type(findPath.moveTo) == "function" then
-			return findPath.moveTo(target, stopRadius or 6, cancelled, timeout or 25, opts)
 		end
 		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
 	end
@@ -419,7 +414,7 @@ return function(ctx)
 				if dist > 1.5 and dist < 20 then
 					movement.moveToAndWait(portalPos, 1.5, false, function()
 						return isInsideChristmasWorld() or (cancelled and cancelled())
-					end, 1.5, { avoidTreadmills = true, dodgeTraps = false, noSlide = true })
+					end, 1.5, { avoidTreadmills = true, noSlide = true })
 				end
 			end
 			task.wait(0.1)
@@ -494,7 +489,6 @@ return function(ctx)
 				movement.moveToAndWait(getLivePos, engageRadius, false, combatCancel, 4, {
 					dynamic = true,
 					avoidTreadmills = false,
-					dodgeTraps = false,
 					noSlide = true,
 					onTick = tickCombat,
 				})

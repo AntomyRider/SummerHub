@@ -251,16 +251,6 @@ return function(services, helper)
 		local maxLaunchSpeed = hasOptions and options.maxLaunchSpeed or nil
 		local onTick = hasOptions and options.onTick or nil
 
-		local function shouldDodgeTraps()
-			if not helper then
-				return false
-			end
-			if hasOptions and options.dodgeTraps ~= nil then
-				return options.dodgeTraps == true
-			end
-			return Movement.isCarryingEgg()
-		end
-
 		local function shouldAvoidTreadmills()
 			if not helper or type(helper.isNot) ~= "function" then
 				return false
@@ -273,9 +263,6 @@ return function(services, helper)
 
 		local function resolveSafeSnap(targetPos)
 			if not snap then
-				return nil
-			end
-			if shouldDodgeTraps() and helper.isPointInTrap(targetPos) then
 				return nil
 			end
 			return targetPos
@@ -314,9 +301,6 @@ return function(services, helper)
 		end
 
 		local initialMovePos = pos
-		if shouldDodgeTraps() then
-			initialMovePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
-		end
 		if shouldAvoidTreadmills() then
 			initialMovePos = helper.isNot(root.Position, initialMovePos, humanoid.WalkSpeed)
 		end
@@ -364,9 +348,6 @@ return function(services, helper)
 			end
 
 			local movePos = pos
-			if shouldDodgeTraps() then
-				movePos = helper.getDodgePosition(root.Position, pos, humanoid.WalkSpeed)
-			end
 			if shouldAvoidTreadmills() then
 				movePos = helper.isNot(root.Position, movePos, humanoid.WalkSpeed)
 			end

@@ -4,7 +4,6 @@ return function(ctx)
 	local movement = ctx.movement
 	local helper = ctx.helper
 	local home = ctx.home
-	local findPath = ctx.findPath
 	local Events = ctx.Events
 
 	local player = services.Player
@@ -352,12 +351,8 @@ return function(ctx)
 		end
 		local opts = {
 			avoidTreadmills = not indoors,
-			dodgeTraps = false,
 			noSlide = true,
 		}
-		if findPath and type(findPath.moveTo) == "function" then
-			return findPath.moveTo(target, stopRadius or 6, cancelled, timeout or 25, opts)
-		end
 		return movement.moveToAndWait(target, stopRadius or 6, false, cancelled, timeout or 25, opts)
 	end
 
@@ -400,22 +395,16 @@ return function(ctx)
 			if flatDist > 16 then
 				local approachOpts = {
 					avoidTreadmills = false,
-					dodgeTraps = false,
 					noSlide = true,
 					dynamic = true,
 					onTick = tickCombat,
 				}
-				if findPath and type(findPath.moveTo) == "function" then
-					findPath.moveTo(bossPart, engageRadius, combatCancel, 12, approachOpts)
-				else
-					movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 12, approachOpts)
-				end
+				movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 12, approachOpts)
 				task.wait(0.05)
 			elseif flatDist > (engageRadius + 2) then
 				movement.moveToAndWait(bossPart, engageRadius, false, combatCancel, 4, {
 					dynamic = true,
 					avoidTreadmills = false,
-					dodgeTraps = false,
 					noSlide = true,
 					onTick = tickCombat,
 				})

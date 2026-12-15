@@ -54,11 +54,11 @@ return function(ctx)
 			movement.returnStartArea(function()
 				return cancelled() or not movement.isCarryingEgg()
 			end, {
+				useCenter = true,
 				stopRadius = 6,
 				snap = false,
 				timeout = 30,
 				noStop = true,
-				dodgeTraps = true,
 				fastLaunch = true,
 			})
 			if not movement.isCarryingEgg() and movement.isInGuardAreas() then
@@ -84,7 +84,7 @@ return function(ctx)
 
 		if startArea then
 			local atStart = movement.returnStartArea(cancelled, {
-				fromPos = target.position,
+				useCenter = true,
 				stopRadius = 6,
 				snap = false,
 				timeout = 20,
@@ -110,8 +110,8 @@ return function(ctx)
 		end
 
 		local startAreaPos = startArea and startArea:GetPivot().Position or nil
-		local function resolveExitPos(fromPos)
-			return movement.getNearestStartAreaPos(fromPos) or startAreaPos
+		local function resolveExitPos()
+			return startAreaPos
 		end
 
 		local grabConfirmedByRemote = false
@@ -188,7 +188,6 @@ return function(ctx)
 
 		local moveOptions = {
 			dynamic = true,
-			dodgeTraps = false,
 			noStop = true,
 			cancelNoStop = true,
 			canArrive = function()
@@ -227,11 +226,8 @@ return function(ctx)
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local rootPos = root and root.Position or target.position
 			local exitPos = resolveExitPos(rootPos)
-			local escapeAim = (helper and exitPos and typeof(exitPos) == "Vector3")
-				and helper.getDodgePosition(rootPos, exitPos, target.speedInfo and target.speedInfo.carrySpeed)
-				or exitPos
-			if escapeAim then
-				movement.facePosition(escapeAim)
+			if exitPos then
+				movement.facePosition(exitPos)
 			end
 			if root and not root.Anchored and root.AssemblyMass < math.huge then
 				root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
@@ -287,12 +283,11 @@ return function(ctx)
 				end
 				return false
 			end, {
-				fromPos = rootPos,
+				useCenter = true,
 				stopRadius = 6,
 				snap = false,
 				timeout = 30,
 				noStop = true,
-				dodgeTraps = true,
 				fastLaunch = true,
 				maxLaunchSpeed = carrySpeed,
 			})

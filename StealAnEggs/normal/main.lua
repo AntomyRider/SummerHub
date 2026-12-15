@@ -11,7 +11,6 @@ local MODULE_FILES = {
 	"core/config.lua",
 	"core/helper.lua",
 	"core/movement.lua",
-	"core/findPath.lua",
 	"tabs/home/index.lua",
 	"tabs/home/training.lua",
 	"tabs/home/placement.lua",
@@ -87,11 +86,10 @@ if type(helper.startSlowRunAnim) == "function" then
 	helper.startSlowRunAnim()
 end
 local movement = import("core/movement.lua")(services, helper)
-local findPath = import("core/findPath.lua")(services, movement, helper)
 local home = import("tabs/home/index.lua")(services, config, movement, helper, import)
 local shop = import("tabs/shop/index.lua")(services, config, import)
 local utils = import("tabs/utils/index.lua")(services, config, import)
-local events = import("tabs/events/index.lua")(services, config, movement, helper, home, findPath, import)
+local events = import("tabs/events/index.lua")(services, config, movement, helper, home, import)
 local status = import("ui/status.lua")(services, movement)
 local setting = import("tabs/setting/index.lua")(services, config, import)
 local ui = import("ui/ui.lua")(services, config, home, shop, utils, status, setting, events)
@@ -129,7 +127,6 @@ return {
 	config = config,
 	helper = helper,
 	movement = movement,
-	findPath = findPath,
 	home = home,
 	shop = shop,
 	utils = utils,

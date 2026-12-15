@@ -8,7 +8,6 @@ return function(services)
 	local winterBiome = modules.winterBiome
 	local christmasConfig = modules.christmasConfig
 
-	local TRAP_PADDING = 3.2
 	local TREADMILL_PADDING = 2.2
 	local OUTER_LANE_EXTRA = 1.5
 	local LANE_LOCK_DURATION = 0.65
@@ -16,7 +15,6 @@ return function(services)
 	local DOFF_COOLDOWN = 0.35
 	local SLOW_RUN_ANIM_SPEED = 1.6
 
-	local trapLaneState = { sign = nil, time = 0 }
 	local treadmillLaneState = { sign = nil, time = 0 }
 	local lastDoffTime = 0
 	local doffingTreadmill = false
@@ -54,73 +52,7 @@ return function(services)
 
 	local Helper = {}
 
-	-- Trap Dodging (Lane-Based Pre-Shift)
-	function Helper.getPlayerTraps()
-		local transient = workspace:FindFirstChild("Transient")
-		if not transient then
-			return {}
-		end
-
-		local traps = {}
-		local myName = Player and Player.Name or ""
-
-		for _, child in ipairs(transient:GetChildren()) do
-			if child.Name == "PlayerTrap" then
-				local owner = child:GetAttribute("Owner")
-				local active = child:GetAttribute("TrapActive")
-				if owner ~= myName and active ~= true then
-					local hitbox = child:FindFirstChild("Hitbox")
-					local pos, size = nil, nil
-
-					if hitbox and hitbox:IsA("BasePart") then
-						pos = hitbox.Position
-						size = hitbox.Size
-					elseif child:IsA("BasePart") then
-						pos = child.Position
-						size = child.Size
-					elseif child:IsA("Model") then
-						local ok, cf, sz = pcall(child.GetBoundingBox, child)
-						if ok and cf and sz then
-							pos = cf.Position
-							size = sz
-						end
-					end
-
-					if pos and size then
-						local radius = Vector2.new(size.X, size.Z).Magnitude * 0.5 + TRAP_PADDING
-						table.insert(traps, {
-							trap = child,
-							hitbox = hitbox or child,
-							position = pos,
-							radius = radius,
-						})
-					end
-				end
-			end
-		end
-
-		return traps
-	end
-
-	function Helper.isPointInTrap(pos, traps, extraMargin)
-		if not pos then
-			return false, nil
-		end
-		local list = traps or Helper.getPlayerTraps()
-		local extra = extraMargin or 0
-		local px, pz = pos.X, pos.Z
-
-		for _, t in ipairs(list) do
-			local dx = px - t.position.X
-			local dz = pz - t.position.Z
-			if math.sqrt(dx * dx + dz * dz) < (t.radius + extra) then
-				return true, t
-			end
-		end
-
-		return false, nil
-	end
-
+	-- Obstacle Lane Selection (used by Treadmill Avoidance)
 	local function findSafeLaneForObstacles(fromPos, targetPos, obstacles, laneState)
 		if not fromPos or not targetPos then
 			return nil
@@ -319,27 +251,6 @@ return function(services)
 
 		local destXZ = fromXZ + lane.dir * targetAlong + lane.perp * lane.laneOffset
 		return Vector3.new(destXZ.X, targetPos.Y, destXZ.Y), true, lane.blockingTrap and lane.blockingTrap.trap or nil
-	end
-
-	function Helper.findSafeLane(fromPos, targetPos, walkSpeed)
-		return findSafeLaneForObstacles(fromPos, targetPos, Helper.getPlayerTraps(), trapLaneState)
-	end
-
-	function Helper.getDodgePosition(fromPos, targetPos, walkSpeed)
-		return getDodgePositionForObstacles(fromPos, targetPos, Helper.getPlayerTraps(), trapLaneState, false)
-	end
-
-	function Helper.dodgePlayerTraps(targetPos, walkSpeed)
-		if not targetPos then
-			return nil, false, nil
-		end
-		local character = Player and Player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root then
-			return targetPos, false, nil
-		end
-		return Helper.getDodgePosition(root.Position, targetPos, walkSpeed or (humanoid and humanoid.WalkSpeed) or 32)
 	end
 
 	-- Treadmill Avoidance & Auto-Doff
