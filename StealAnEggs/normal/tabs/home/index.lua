@@ -105,6 +105,10 @@ return function(services, config, movement, helper, import)
 				local rarity = meta and meta.Rarity and meta.Rarity.DisplayName or "Unknown"
 				local rank = meta and meta.Rarity and meta.Rarity.Rank or 0
 				local livePos = helper and helper.getEggPosition(egg.Uid)
+				local worldType, isEvent, worldName = nil, false, nil
+				if helper and type(helper.currentWorlds) == "function" then
+					worldType, isEvent, worldName = helper.currentWorlds(egg)
+				end
 				table.insert(result, {
 					area = egg.AreaId,
 					name = egg.AssetCategory,
@@ -115,6 +119,9 @@ return function(services, config, movement, helper, import)
 					position = livePos or egg.BottomCFrame.Position,
 					eggId = egg.Uid,
 					state = egg.State,
+					world = worldType,
+					isEvent = isEvent,
+					worldName = worldName,
 				})
 			end
 		end
@@ -214,7 +221,7 @@ return function(services, config, movement, helper, import)
 		}
 	end
 
-	function Home.findBestTargetEgg()
+	function Home.findBestTargetEgg(worldFilter)
 		local selectedRanks = config.get("rank", {})
 		local rankLookup = {}
 		for _, r in ipairs(selectedRanks) do
@@ -222,9 +229,17 @@ return function(services, config, movement, helper, import)
 		end
 		local filterByRank = #selectedRanks > 0
 
+		local hasWorldCheck = helper and type(helper.currentWorlds) == "function"
+		local targetWorld = worldFilter
+		if targetWorld == nil and hasWorldCheck then
+			targetWorld = helper.currentWorlds()
+		end
+
 		local candidates = {}
 		for _, egg in ipairs(Home.getEggs()) do
-			if (not filterByRank) or rankLookup[egg.rarity] then
+			local eggWorld = egg.world or (hasWorldCheck and helper.currentWorlds(egg) or nil)
+			local worldMatches = (targetWorld == nil) or (eggWorld == targetWorld)
+			if worldMatches and ((not filterByRank) or rankLookup[egg.rarity]) then
 				local check = Home.calSpeed(egg)
 				if check and check.canSteal then
 					egg.speedInfo = check

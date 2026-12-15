@@ -5,6 +5,7 @@ return function(services)
 	local RunService = services.RunService
 	local modules = services.Modules or {}
 	local eggState = modules.eggState
+	local areasData = modules.areasData
 	local winterBiome = modules.winterBiome
 	local christmasConfig = modules.christmasConfig
 
@@ -47,6 +48,60 @@ return function(services)
 		KrampusCastle = "Krampus Castle",
 		StartingArea = "Starting Area",
 	}
+
+	local WINTER_EVENT_AREA_SET = {
+		["Nutcracker Kingdom"] = true,
+		["Candycane Forest"] = true,
+		["Christmas Village"] = true,
+		["Krampus Castle"] = true,
+		NutcrackerKingdom = true,
+		CandycaneForest = true,
+		ChristmasVillage = true,
+		KrampusCastle = true,
+	}
+
+	local function getEventWorldName()
+		return (winterBiome and winterBiome.MapName) or "ChristmasWorld"
+	end
+
+	local function getGuardAreaModel(areaId)
+		local world = workspace:FindFirstChild("World")
+		local areas = world and world:FindFirstChild("Areas")
+		local guardAreas = areas and areas:FindFirstChild("GuardAreas")
+		return guardAreas and guardAreas:FindFirstChild(areaId) or nil
+	end
+
+	local function isEventAreaId(areaId)
+		if type(areaId) ~= "string" or areaId == "" then
+			return false, nil
+		end
+		if winterBiome and type(winterBiome.AreaIds) == "table" then
+			for _, id in ipairs(winterBiome.AreaIds) do
+				if id == areaId then
+					return true, getEventWorldName()
+				end
+			end
+		end
+		if WINTER_EVENT_AREA_SET[areaId] then
+			return true, getEventWorldName()
+		end
+		local areaModel = getGuardAreaModel(areaId)
+		local attrName = (winterBiome and winterBiome.AreaAttribute) or "WinterBiome"
+		if areaModel and areaModel:GetAttribute(attrName) == true then
+			return true, getEventWorldName()
+		end
+		return false, nil
+	end
+
+	local function isKnownNormalAreaId(areaId)
+		if type(areaId) ~= "string" or areaId == "" then
+			return false
+		end
+		if areasData and areasData.Directory and areasData.Directory[areaId] ~= nil then
+			return true
+		end
+		return getGuardAreaModel(areaId) ~= nil
+	end
 
 	local cachedXmasWorld = nil
 	local cachedXmasCf = nil
@@ -526,6 +581,7 @@ return function(services)
 			return nil
 		end
 
+		local worldType, isEvent, worldName = Helper.currentWorlds(rec)
 		local myUserId = Player and Player.UserId
 		return {
 			uid = eggId,
@@ -537,6 +593,9 @@ return function(services)
 			carrierUserId = rec.CarrierUserId,
 			area = rec.AreaId,
 			position = pos,
+			world = worldType,
+			isEvent = isEvent,
+			worldName = worldName,
 			record = rec,
 		}
 	end
@@ -719,6 +778,90 @@ return function(services)
 		end
 
 		return false, nil, nil
+	end
+
+	--- Checks whether an egg, area ID, position, or local player is in the Normal world or an Event world.
+	function Helper.currentWorlds(target)
+		if target == nil then
+			if Helper.getInZones() then
+				return "Event", true, getEventWorldName()
+			end
+			return "Normal", false, "World"
+		end
+
+		local targetType = typeof(target)
+		if targetType == "Vector3" or targetType == "CFrame" then
+			if Helper.getInZones(target) then
+				return "Event", true, getEventWorldName()
+			end
+			return "Normal", false, "World"
+		end
+
+		local areaId = nil
+		local pos = nil
+
+		if targetType == "string" then
+			if target == "" then
+				return nil, false, nil
+			end
+			if eggState and type(eggState.ReadFieldEgg) == "function" then
+				local ok, rec = pcall(eggState.ReadFieldEgg, target)
+				if ok and type(rec) == "table" then
+					areaId = rec.AreaId
+					pos = Helper.getEggPosition(target)
+						or (typeof(rec.BottomCFrame) == "CFrame" and rec.BottomCFrame.Position)
+						or (typeof(rec.BoundsCFrame) == "CFrame" and rec.BoundsCFrame.Position)
+						or nil
+				end
+			end
+			if not areaId and not pos then
+				areaId = target
+			end
+		elseif targetType == "table" then
+			areaId = target.area or target.AreaId
+			local eggId = target.eggId or target.Uid or target.uid
+			pos = target.position
+				or (typeof(target.BottomCFrame) == "CFrame" and target.BottomCFrame.Position)
+				or (typeof(target.BoundsCFrame) == "CFrame" and target.BoundsCFrame.Position)
+				or nil
+			if not areaId and type(eggId) == "string" and eggId ~= "" and eggState and type(eggState.ReadFieldEgg) == "function" then
+				local ok, rec = pcall(eggState.ReadFieldEgg, eggId)
+				if ok and type(rec) == "table" then
+					areaId = rec.AreaId
+					if not pos then
+						pos = Helper.getEggPosition(eggId)
+							or (typeof(rec.BottomCFrame) == "CFrame" and rec.BottomCFrame.Position)
+							or (typeof(rec.BoundsCFrame) == "CFrame" and rec.BoundsCFrame.Position)
+							or nil
+					end
+				end
+			end
+		else
+			return nil, false, nil
+		end
+
+		if areaId then
+			local isEvent, eventWorldName = isEventAreaId(areaId)
+			if isEvent then
+				return "Event", true, eventWorldName
+			end
+		end
+
+		if pos then
+			if Helper.getInZones(pos) then
+				return "Event", true, getEventWorldName()
+			end
+		end
+
+		if areaId and isKnownNormalAreaId(areaId) then
+			return "Normal", false, "World"
+		end
+
+		if typeof(pos) == "Vector3" or typeof(pos) == "CFrame" then
+			return "Normal", false, "World"
+		end
+
+		return nil, false, nil
 	end
 
 	return Helper
