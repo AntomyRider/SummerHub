@@ -43,6 +43,14 @@ return function(ctx)
 		return eggPos + safeDir * 1.5
 	end
 
+	local function getRagdollRemaining()
+		local endTime = tonumber(player:GetAttribute("RagdollEndTime")) or 0
+		if endTime <= 0 then
+			return 0
+		end
+		return math.max(0, endTime - workspace:GetServerTimeNow())
+	end
+
 	function Home.stealEgg(runId)
 		local function cancelled()
 			return runId ~= stealRunId or not config.get("autoStealEgg", false)
@@ -238,7 +246,7 @@ return function(ctx)
 					root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
 				end
 
-				local holdDeadline = os.clock() + HOLD_GRAB_TIMEOUT
+				local holdDeadline = os.clock() + HOLD_GRAB_TIMEOUT + math.min(getRagdollRemaining(), 10)
 				while os.clock() < holdDeadline do
 					if isGrabbed() or cancelled() then
 						break
@@ -247,9 +255,15 @@ return function(ctx)
 					if not stillStealable or not livePos then
 						break
 					end
-					local c = player.Character
-					local r = c and c:FindFirstChild("HumanoidRootPart")
-					tryRapidFire(r and r.Position or rootPos, livePos)
+					local ragdollRem = getRagdollRemaining()
+					if ragdollRem > 0 then
+						holdDeadline = math.max(holdDeadline, os.clock() + HOLD_GRAB_TIMEOUT + math.min(ragdollRem, 10))
+					end
+					if ragdollRem <= 0.15 then
+						local c = player.Character
+						local r = c and c:FindFirstChild("HumanoidRootPart")
+						tryRapidFire(r and r.Position or rootPos, livePos)
+					end
 					RunService.Heartbeat:Wait()
 				end
 			end
