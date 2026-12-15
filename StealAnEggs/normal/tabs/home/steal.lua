@@ -52,10 +52,10 @@ return function(ctx)
 		if movement.isCarryingEgg() then
 			services.setTask("Delivering Egg", "Returning to safe zone")
 			movement.returnStartArea(function()
-				return cancelled() or not movement.isCarryingEgg()
+				return cancelled() or (not movement.isCarryingEgg() and movement.isInGuardAreas())
 			end, {
 				useCenter = true,
-				stopRadius = 6,
+				stopRadius = 4,
 				snap = false,
 				timeout = 30,
 				noStop = true,
@@ -85,8 +85,8 @@ return function(ctx)
 		if startArea then
 			local atStart = movement.returnStartArea(cancelled, {
 				useCenter = true,
-				stopRadius = 6,
-				snap = false,
+				stopRadius = 4,
+				snap = true,
 				timeout = 20,
 				noStop = true,
 			})
@@ -278,13 +278,13 @@ return function(ctx)
 				if cancelled() then
 					return true
 				end
-				if not carryingNow and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
+				if not carryingNow and movement.isInGuardAreas() and (sawCarryTrue or (os.clock() - escapeStartedAt) > 0.5) then
 					return true
 				end
 				return false
 			end, {
 				useCenter = true,
-				stopRadius = 6,
+				stopRadius = 4,
 				snap = false,
 				timeout = 30,
 				noStop = true,
