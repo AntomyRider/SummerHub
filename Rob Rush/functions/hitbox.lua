@@ -180,16 +180,16 @@ return function(services)
 
 		trackConnection(services.Players.PlayerAdded:Connect(function(player)
 			bindPlayer(player)
-		}))
+		end))
 
 		trackConnection(services.Players.PlayerRemoving:Connect(function(player)
 			clearPlayerConnections(player)
 			restorePlayer(player)
-		}))
+		end))
 
 		trackConnection(localPlayer:GetAttributeChangedSignal("RRRole"):Connect(function()
 			refreshAllPlayers()
-		}))
+		end))
 
 		for _, player in ipairs(services.getPlayers()) do
 			bindPlayer(player)
