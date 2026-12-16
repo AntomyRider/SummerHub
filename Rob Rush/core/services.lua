@@ -30,8 +30,47 @@ local Services = {
 }
 
 local gunFeelCache = nil
+local weaponConfigCache = nil
+local combatRemoteCache = nil
 local computeShotHooks = {}
 local origComputeShot = nil
+
+---Return the RobRushWeapons.Config module table if available.
+function Services.getWeaponConfig()
+	if weaponConfigCache then
+		return weaponConfigCache
+	end
+
+	local weaponsFolder = replicatedStorage:WaitForChild("RobRushWeapons", 10)
+	local configModule = weaponsFolder and weaponsFolder:WaitForChild("Config", 10) or nil
+	if not configModule or not configModule:IsA("ModuleScript") then
+		return nil
+	end
+
+	local ok, mod = pcall(require, configModule)
+	if ok and type(mod) == "table" then
+		weaponConfigCache = mod
+		return mod
+	end
+
+	return nil
+end
+
+---Return the RobRushWeapons.Combat RemoteEvent if available.
+function Services.getCombatRemote()
+	if combatRemoteCache and combatRemoteCache.Parent then
+		return combatRemoteCache
+	end
+
+	local weaponsFolder = replicatedStorage:WaitForChild("RobRushWeapons", 10)
+	local remote = weaponsFolder and weaponsFolder:WaitForChild("Combat", 10) or nil
+	if remote and remote:IsA("RemoteEvent") then
+		combatRemoteCache = remote
+		return remote
+	end
+
+	return nil
+end
 
 ---Return normalized player role ("Police", "Criminal", "Civilian") or nil.
 function Services.getPlayerRole(player)

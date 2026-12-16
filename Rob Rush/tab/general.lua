@@ -1,4 +1,4 @@
-return function(window, esp, recoil, spread)
+return function(window, esp, recoil, spread, reload)
 	local generalTab = window:addTab({
 		title = "General",
 		icon = "eye",
@@ -46,6 +46,17 @@ return function(window, esp, recoil, spread)
 		end,
 	})
 
+	local autoReload = combatSection:addToggle("autoReload", {
+		title = "Auto Reload",
+		description = "Silently reload in the background when ammo drops without locking your gun.",
+		default = false,
+		callback = function(state)
+			if reload and type(reload.setEnabled) == "function" then
+				reload.setEnabled(state)
+			end
+		end,
+	})
+
 	return {
 		tab = generalTab,
 		sections = {
@@ -56,6 +67,7 @@ return function(window, esp, recoil, spread)
 			espPlayers = espPlayers,
 			noRecoil = noRecoil,
 			noSpread = noSpread,
+			autoReload = autoReload,
 		},
 	}
 end

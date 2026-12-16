@@ -11,20 +11,13 @@ return function(services)
 	local lightingShadowsConn = nil
 	local workspaceDescConn = nil
 
-	local surfaceStash = Instance.new("Folder")
-	surfaceStash.Name = "RobRushSurfaceStash"
-
 	local function makeWeakMap()
 		return setmetatable({}, { __mode = "k" })
 	end
 
 	local savedParts = makeWeakMap()
-	local savedMeshes = makeWeakMap()
-	local savedDecals = makeWeakMap()
-	local savedSurfaceAppearances = makeWeakMap()
 	local savedVfx = makeWeakMap()
 	local savedPostEffects = makeWeakMap()
-	local savedAtmospheres = makeWeakMap()
 	local savedClouds = makeWeakMap()
 
 	local lighting = services.Lighting
@@ -83,12 +76,6 @@ return function(services)
 					CastShadow = inst.CastShadow,
 				}
 				if inst:IsA("MeshPart") then
-					local okTex, texId = pcall(function()
-						return inst.TextureID
-					end)
-					if okTex then
-						entry.TextureID = texId
-					end
 					local okFid, fidelity = pcall(function()
 						return inst.RenderFidelity
 					end)
@@ -106,49 +93,7 @@ return function(services)
 			end)
 			if inst:IsA("MeshPart") then
 				pcall(function()
-					inst.TextureID = ""
-				end)
-				pcall(function()
 					inst.RenderFidelity = Enum.RenderFidelity.Performance
-				end)
-			end
-		elseif inst:IsA("SpecialMesh") then
-			if savedMeshes[inst] == nil then
-				local okTex, texId = pcall(function()
-					return inst.TextureId
-				end)
-				if okTex then
-					savedMeshes[inst] = { TextureId = texId }
-				end
-			end
-			pcall(function()
-				inst.TextureId = ""
-			end)
-		elseif inst:IsA("Decal") or inst:IsA("Texture") then
-			if savedDecals[inst] == nil then
-				savedDecals[inst] = inst.Transparency
-			end
-			pcall(function()
-				inst.Transparency = 1
-			end)
-		elseif inst:IsA("SurfaceAppearance") then
-			local origParent = inst.Parent
-			if origParent and origParent ~= surfaceStash then
-				if savedSurfaceAppearances[inst] == nil then
-					savedSurfaceAppearances[inst] = origParent
-					pcall(function()
-						origParent.Destroying:Once(function()
-							if savedSurfaceAppearances[inst] == origParent then
-								savedSurfaceAppearances[inst] = nil
-								if inst.Parent == surfaceStash then
-									inst:Destroy()
-								end
-							end
-						end)
-					end)
-				end
-				pcall(function()
-					inst.Parent = surfaceStash
 				end)
 			end
 		elseif isVfxInstance(inst) then
@@ -169,19 +114,6 @@ return function(services)
 			pcall(function()
 				child.Enabled = false
 			end)
-		elseif child:IsA("Atmosphere") then
-			if savedAtmospheres[child] == nil then
-				savedAtmospheres[child] = {
-					Density = child.Density,
-					Glare = child.Glare,
-					Haze = child.Haze,
-				}
-			end
-			pcall(function()
-				child.Density = 0
-				child.Glare = 0
-				child.Haze = 0
-			end)
 		end
 	end
 
@@ -192,19 +124,13 @@ return function(services)
 			local okQual, qualityLevel = pcall(function()
 				return settings().Rendering.QualityLevel
 			end)
-			local okTech, technology = safeGetHidden(lighting, "Technology")
 			local okMat, use2022Materials = safeGetHidden(materialService, "Use2022Materials")
 			local okDeco, decoration = safeGetHidden(terrain, "Decoration")
 
 			savedEnv = {
 				QualityLevel = okQual and qualityLevel or nil,
 				GlobalShadows = lighting.GlobalShadows,
-				EnvironmentDiffuseScale = lighting.EnvironmentDiffuseScale,
-				EnvironmentSpecularScale = lighting.EnvironmentSpecularScale,
 				ShadowSoftness = lighting.ShadowSoftness,
-				FogStart = lighting.FogStart,
-				FogEnd = lighting.FogEnd,
-				Technology = okTech and technology or nil,
 				Use2022Materials = okMat and use2022Materials or nil,
 				Decoration = okDeco and decoration or nil,
 				WaterWaveSize = terrain and terrain.WaterWaveSize or nil,
@@ -220,13 +146,8 @@ return function(services)
 
 		pcall(function()
 			lighting.GlobalShadows = false
-			lighting.EnvironmentDiffuseScale = 0
-			lighting.EnvironmentSpecularScale = 0
 			lighting.ShadowSoftness = 0
-			lighting.FogStart = 9e9
-			lighting.FogEnd = 9e9
 		end)
-		safeSetHidden(lighting, "Technology", Enum.Technology.Compatibility)
 		safeSetHidden(materialService, "Use2022Materials", false)
 
 		if terrain then
@@ -289,15 +210,6 @@ return function(services)
 			savedPostEffects[inst] = nil
 		end
 
-		for inst, orig in pairs(savedAtmospheres) do
-			pcall(function()
-				inst.Density = orig.Density
-				inst.Glare = orig.Glare
-				inst.Haze = orig.Haze
-			end)
-			savedAtmospheres[inst] = nil
-		end
-
 		for inst, origEnabled in pairs(savedClouds) do
 			pcall(function()
 				inst.Enabled = origEnabled
@@ -316,15 +228,8 @@ return function(services)
 			end
 			pcall(function()
 				lighting.GlobalShadows = env.GlobalShadows
-				lighting.EnvironmentDiffuseScale = env.EnvironmentDiffuseScale
-				lighting.EnvironmentSpecularScale = env.EnvironmentSpecularScale
 				lighting.ShadowSoftness = env.ShadowSoftness
-				lighting.FogStart = env.FogStart
-				lighting.FogEnd = env.FogEnd
 			end)
-			if env.Technology ~= nil then
-				safeSetHidden(lighting, "Technology", env.Technology)
-			end
 			if env.Use2022Materials ~= nil then
 				safeSetHidden(materialService, "Use2022Materials", env.Use2022Materials)
 			end
@@ -364,65 +269,12 @@ return function(services)
 				inst.Reflectance = entry.Reflectance
 				inst.CastShadow = entry.CastShadow
 			end)
-			if inst:IsA("MeshPart") then
-				if entry.TextureID ~= nil then
-					pcall(function()
-						inst.TextureID = entry.TextureID
-					end)
-				end
-				if entry.RenderFidelity ~= nil then
-					pcall(function()
-						inst.RenderFidelity = entry.RenderFidelity
-					end)
-				end
+			if inst:IsA("MeshPart") and entry.RenderFidelity ~= nil then
+				pcall(function()
+					inst.RenderFidelity = entry.RenderFidelity
+				end)
 			end
 			savedParts[inst] = nil
-			count += 1
-			if count % CHUNK_SIZE == 0 then
-				task.wait()
-			end
-		end
-
-		for inst, entry in pairs(savedMeshes) do
-			if myToken ~= boostToken then
-				return
-			end
-			pcall(function()
-				inst.TextureId = entry.TextureId
-			end)
-			savedMeshes[inst] = nil
-			count += 1
-			if count % CHUNK_SIZE == 0 then
-				task.wait()
-			end
-		end
-
-		for inst, origTransparency in pairs(savedDecals) do
-			if myToken ~= boostToken then
-				return
-			end
-			pcall(function()
-				inst.Transparency = origTransparency
-			end)
-			savedDecals[inst] = nil
-			count += 1
-			if count % CHUNK_SIZE == 0 then
-				task.wait()
-			end
-		end
-
-		for inst, origParent in pairs(savedSurfaceAppearances) do
-			if myToken ~= boostToken then
-				return
-			end
-			savedSurfaceAppearances[inst] = nil
-			if origParent and origParent.Parent and origParent:IsDescendantOf(game) then
-				pcall(function()
-					inst.Parent = origParent
-				end)
-			else
-				pcall(inst.Destroy, inst)
-			end
 			count += 1
 			if count % CHUNK_SIZE == 0 then
 				task.wait()
