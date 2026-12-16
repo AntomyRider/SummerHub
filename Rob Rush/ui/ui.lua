@@ -1,4 +1,4 @@
-return function(services, esp, recoil, spread, reload, aimbot, fpsBoost, import)
+return function(services, esp, recoil, spread, reload, aimbot, hitbox, fpsBoost, import)
 	local UI_URL = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua"
 	local uiLib = assert(loadstring(services.httpGet(UI_URL), "UI/Ios.lua"))()
 
@@ -8,7 +8,7 @@ return function(services, esp, recoil, spread, reload, aimbot, fpsBoost, import)
 	})
 
 	local generalTab = import("tab/general.lua")(window, esp, recoil, spread, reload)
-	local aimbotTab = import("tab/aimbot.lua")(window, aimbot)
+	local aimbotTab = import("tab/aimbot.lua")(window, aimbot, hitbox)
 	local settingTab = import("tab/setting.lua")(window, fpsBoost)
 
 	local function destroy()

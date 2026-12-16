@@ -1,4 +1,4 @@
-return function(window, aimbot)
+return function(window, aimbot, hitbox)
 	local aimbotTab = window:addTab({
 		title = "Aimbot",
 		icon = "crosshair",
@@ -7,6 +7,10 @@ return function(window, aimbot)
 
 	local aimbotSection = aimbotTab:addSection({
 		title = "Aimbot",
+	})
+
+	local hitboxSection = aimbotTab:addSection({
+		title = "Hitbox",
 	})
 
 	local silentAim = aimbotSection:addToggle("silentAim", {
@@ -36,8 +40,15 @@ return function(window, aimbot)
 		values = { "Head", "Body" },
 		default = "Head",
 		callback = function(selected)
-			if aimbot and type(aimbot.setTargetPart) == "function" and selected ~= nil then
-				aimbot.setTargetPart(tostring(selected))
+			if selected == nil then
+				return
+			end
+			local partName = tostring(selected)
+			if aimbot and type(aimbot.setTargetPart) == "function" then
+				aimbot.setTargetPart(partName)
+			end
+			if hitbox and type(hitbox.setTargetPart) == "function" then
+				hitbox.setTargetPart(partName)
 			end
 		end,
 	})
@@ -79,9 +90,52 @@ return function(window, aimbot)
 		end,
 	})
 
+	local hitboxExpander = hitboxSection:addToggle("hitboxExpander", {
+		title = "Hitbox Expander",
+		description = "Expand the selected Target Part (Head / Body) for enemy players.",
+		default = false,
+		callback = function(state)
+			if hitbox and type(hitbox.setEnabled) == "function" then
+				hitbox.setEnabled(state)
+			end
+		end,
+	})
+
+	local hitboxSize = hitboxSection:addSlider("hitboxSize", {
+		title = "Hitbox Size",
+		description = "Expanded hitbox size in studs.",
+		min = 2,
+		max = 15,
+		rounding = 1,
+		suffix = " studs",
+		default = 5,
+		callback = function(value)
+			if hitbox and type(hitbox.setSize) == "function" then
+				hitbox.setSize(value)
+			end
+		end,
+	})
+
+	local hitboxTransparency = hitboxSection:addSlider("hitboxTransparency", {
+		title = "Hitbox Transparency",
+		description = "Transparency of the expanded hitbox.",
+		min = 0,
+		max = 1,
+		rounding = 2,
+		default = 0.75,
+		callback = function(value)
+			if hitbox and type(hitbox.setTransparency) == "function" then
+				hitbox.setTransparency(value)
+			end
+		end,
+	})
+
 	return {
 		tab = aimbotTab,
-		section = aimbotSection,
+		sections = {
+			aimbot = aimbotSection,
+			hitbox = hitboxSection,
+		},
 		controls = {
 			silentAim = silentAim,
 			aimLockMode = aimLockMode,
@@ -89,6 +143,9 @@ return function(window, aimbot)
 			showFov = showFov,
 			fovRadius = fovRadius,
 			aimWallCheck = aimWallCheck,
+			hitboxExpander = hitboxExpander,
+			hitboxSize = hitboxSize,
+			hitboxTransparency = hitboxTransparency,
 		},
 	}
 end
