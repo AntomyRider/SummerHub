@@ -16,7 +16,6 @@ return function(services)
 			fakeShot = target.fakeShot,
 			fakeSpread = target.fakeSpread,
 			crosshairStep = target.crosshairStep,
-			computeShot = target.computeShot,
 		}
 	end
 
@@ -47,24 +46,28 @@ return function(services)
 			local _, aimType = originals.crosshairStep(...)
 			return 0, aimType
 		end
-		gunFeel.computeShot = function(...)
-			local shot = originals.computeShot(...)
-			if type(shot) == "table" then
-				shot.spreadX = 0
-				shot.spreadY = 0
-				if type(shot.pellets) == "table" and shot.dir then
-					for i = 1, #shot.pellets do
-						shot.pellets[i] = shot.dir
+
+		services.setComputeShotHook("spread", {
+			priority = 10,
+			after = function(shot)
+				if type(shot) == "table" then
+					shot.spreadX = 0
+					shot.spreadY = 0
+					if type(shot.pellets) == "table" and shot.dir then
+						for i = 1, #shot.pellets do
+							shot.pellets[i] = shot.dir
+						end
 					end
 				end
-			end
-			return shot
-		end
+			end,
+		})
 	end
 
 	---Disable no spread and restore original GunFeel values and methods.
 	function Spread.disable()
 		enabled = false
+		services.setComputeShotHook("spread", nil)
+
 		if not gunFeel or not originals then
 			return
 		end

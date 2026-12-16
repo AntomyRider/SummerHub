@@ -56,7 +56,8 @@ local function initializeScript()
 	local esp = import("functions/esp.lua")(services)
 	local recoil = import("functions/recoil.lua")(services)
 	local spread = import("functions/spread.lua")(services)
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, import)
+	local aimbot = import("functions/aimbot.lua")(services)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, aimbot, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -68,6 +69,9 @@ local function initializeScript()
 		if spread and type(spread.destroy) == "function" then
 			spread.destroy()
 		end
+		if aimbot and type(aimbot.destroy) == "function" then
+			aimbot.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -78,6 +82,7 @@ local function initializeScript()
 		esp = esp,
 		recoil = recoil,
 		spread = spread,
+		aimbot = aimbot,
 		ui = ui,
 		destroy = destroy,
 	}

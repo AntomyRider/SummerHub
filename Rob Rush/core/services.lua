@@ -26,6 +26,86 @@ local Services = {
 }
 
 local gunFeelCache = nil
+local computeShotHooks = {}
+local origComputeShot = nil
+
+---Return normalized player role ("Police", "Criminal", "Civilian") or nil.
+function Services.getPlayerRole(player)
+	local target = player or localPlayer
+	if not target then
+		return nil
+	end
+
+	local rawRole = target:GetAttribute("RRRole")
+	if rawRole == nil and target.Team then
+		rawRole = target.Team.Name
+	end
+	if type(rawRole) ~= "string" then
+		return nil
+	end
+
+	local lowered = string.lower(rawRole)
+	if lowered == "police" then
+		return "Police"
+	elseif lowered == "criminal" then
+		return "Criminal"
+	elseif lowered == "civilian" then
+		return "Civilian"
+	end
+	return rawRole
+end
+
+---Register or unregister a GunFeel.computeShot hook so modules compose cleanly.
+function Services.setComputeShotHook(id, hookTable)
+	local gunFeel = Services.getGunFeel()
+	if not gunFeel then
+		return
+	end
+
+	computeShotHooks[id] = hookTable
+
+	local ordered = {}
+	for _, entry in pairs(computeShotHooks) do
+		if type(entry) == "table" then
+			table.insert(ordered, entry)
+		end
+	end
+
+	if #ordered == 0 then
+		if origComputeShot then
+			gunFeel.computeShot = origComputeShot
+			origComputeShot = nil
+		end
+		return
+	end
+
+	table.sort(ordered, function(a, b)
+		return (a.priority or 0) < (b.priority or 0)
+	end)
+
+	if not origComputeShot then
+		origComputeShot = gunFeel.computeShot
+	end
+
+	gunFeel.computeShot = function(...)
+		local args = { ... }
+		for _, entry in ipairs(ordered) do
+			if type(entry.before) == "function" then
+				entry.before(args)
+			end
+		end
+
+		local shot = origComputeShot(table.unpack(args, 1, 6))
+
+		for _, entry in ipairs(ordered) do
+			if type(entry.after) == "function" then
+				entry.after(shot, args)
+			end
+		end
+
+		return shot
+	end
+end
 
 ---Return the RobRushWeapons.GunFeel module table if available.
 function Services.getGunFeel()

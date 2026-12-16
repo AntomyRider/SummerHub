@@ -1,0 +1,260 @@
+return function(services)
+	-- State.
+	local Aimbot = {}
+	local enabled = false
+	local targetPart = "Head"
+	local fovRadius = 150
+	local showFov = false
+	local wallCheck = false
+	local fovCircle = nil
+	local renderConn = nil
+
+	local localPlayer = services.getPlayer()
+
+	-- Resolve target limb; GunFeel.cast skips HumanoidRootPart so Body prefers torso parts.
+	local function resolveTargetPart(character)
+		if not character then
+			return nil
+		end
+		if targetPart == "Head" then
+			return character:FindFirstChild("Head")
+				or character:FindFirstChild("UpperTorso")
+				or character:FindFirstChild("Torso")
+		end
+		return character:FindFirstChild("UpperTorso")
+			or character:FindFirstChild("Torso")
+			or character:FindFirstChild("LowerTorso")
+			or character:FindFirstChild("HumanoidRootPart")
+	end
+
+	-- Police skips Police; Criminal has no team exclusions.
+	local function isValidTeamTarget(player)
+		if not player or player == localPlayer then
+			return false
+		end
+
+		local localRole = services.getPlayerRole(localPlayer)
+		local targetRole = services.getPlayerRole(player)
+		if localRole == "Police" and targetRole == "Police" then
+			return false
+		end
+
+		return true
+	end
+
+	local function isVisible(origin, part, character)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local localChar = services.getCharacter(localPlayer)
+		params.FilterDescendantsInstances = localChar and { localChar } or {}
+
+		local result = services.Workspace:Raycast(origin, part.Position - origin, params)
+		if not result then
+			return true
+		end
+		return result.Instance and result.Instance:IsDescendantOf(character)
+	end
+
+	local function ensureFovCircle()
+		if fovCircle then
+			return fovCircle
+		end
+		if typeof(Drawing) ~= "table" or type(Drawing.new) ~= "function" then
+			return nil
+		end
+
+		local ok, circle = pcall(Drawing.new, "Circle")
+		if ok and circle then
+			circle.Thickness = 1.5
+			circle.NumSides = 64
+			circle.Filled = false
+			circle.Transparency = 0.85
+			circle.Color = Color3.fromRGB(255, 255, 255)
+			circle.Visible = false
+			fovCircle = circle
+		end
+		return fovCircle
+	end
+
+	local function removeFovCircle()
+		if renderConn then
+			renderConn:Disconnect()
+			renderConn = nil
+		end
+		if fovCircle then
+			pcall(function()
+				fovCircle:Remove()
+			end)
+			fovCircle = nil
+		end
+	end
+
+	local function syncRenderLoop()
+		if not enabled or not showFov then
+			if fovCircle then
+				fovCircle.Visible = false
+			end
+			if renderConn then
+				renderConn:Disconnect()
+				renderConn = nil
+			end
+			return
+		end
+
+		local circle = ensureFovCircle()
+		if not circle or renderConn then
+			return
+		end
+
+		renderConn = services.RunService.RenderStepped:Connect(function()
+			local camera = services.Workspace.CurrentCamera
+			if not camera or not fovCircle then
+				return
+			end
+			local viewport = camera.ViewportSize
+			fovCircle.Position = Vector2.new(viewport.X / 2, viewport.Y / 2)
+			fovCircle.Radius = fovRadius
+			fovCircle.Visible = enabled and showFov
+		end)
+	end
+
+	---Find the closest valid target inside the FOV circle.
+	function Aimbot.getClosestTarget()
+		local camera = services.Workspace.CurrentCamera
+		if not camera then
+			return nil
+		end
+
+		local viewport = camera.ViewportSize
+		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+		local camPos = camera.CFrame.Position
+
+		local bestTarget = nil
+		local bestDist = fovRadius
+
+		for _, player in ipairs(services.getPlayers()) do
+			if isValidTeamTarget(player) then
+				local character = services.getCharacter(player)
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
+				local part = (humanoid and humanoid.Health > 0) and resolveTargetPart(character) or nil
+				if part then
+					local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+					if onScreen and screenPos.Z > 0 then
+						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+						if dist <= bestDist then
+							if not wallCheck or isVisible(camPos, part, character) then
+								bestDist = dist
+								bestTarget = {
+									player = player,
+									part = part,
+									distance = dist,
+								}
+							end
+						end
+					end
+				end
+			end
+		end
+
+		return bestTarget
+	end
+
+	---Enable Silent Aim bullet locking within FOV.
+	function Aimbot.enable()
+		if enabled then
+			return
+		end
+		enabled = true
+
+		services.setComputeShotHook("aimbot", {
+			priority = 20,
+			before = function(args)
+				local target = Aimbot.getClosestTarget()
+				args._aimbotTarget = target
+				if target and typeof(args[4]) == "CFrame" then
+					args[4] = CFrame.lookAt(args[4].Position, target.part.Position)
+				end
+			end,
+			after = function(shot, args)
+				local target = args._aimbotTarget
+				if not target or type(shot) ~= "table" or not shot.origin then
+					return
+				end
+
+				local delta = target.part.Position - shot.origin
+				if delta.Magnitude <= 0.001 then
+					return
+				end
+
+				local dir = delta.Unit
+				shot.dir = dir
+				shot.spreadX = 0
+				shot.spreadY = 0
+				if type(shot.pellets) == "table" then
+					for i = 1, #shot.pellets do
+						shot.pellets[i] = dir
+					end
+				end
+			end,
+		})
+
+		syncRenderLoop()
+	end
+
+	---Disable Silent Aim and restore GunFeel.computeShot.
+	function Aimbot.disable()
+		enabled = false
+		services.setComputeShotHook("aimbot", nil)
+		syncRenderLoop()
+	end
+
+	---Toggle Silent Aim state.
+	function Aimbot.setEnabled(state)
+		if state == true then
+			Aimbot.enable()
+		else
+			Aimbot.disable()
+		end
+	end
+
+	---Return whether Silent Aim is currently enabled.
+	function Aimbot.isEnabled()
+		return enabled
+	end
+
+	---Set target body part ("Head" or "Body").
+	function Aimbot.setTargetPart(partName)
+		if partName == "Body" then
+			targetPart = "Body"
+		else
+			targetPart = "Head"
+		end
+	end
+
+	---Set FOV circle radius in pixels.
+	function Aimbot.setFovRadius(radius)
+		local num = tonumber(radius)
+		if num then
+			fovRadius = math.clamp(num, 10, 1000)
+		end
+	end
+
+	---Toggle FOV circle visibility.
+	function Aimbot.setShowFov(state)
+		showFov = state == true
+		syncRenderLoop()
+	end
+
+	---Toggle wall visibility check.
+	function Aimbot.setWallCheck(state)
+		wallCheck = state == true
+	end
+
+	---Clean up all hooks and Drawing objects.
+	function Aimbot.destroy()
+		Aimbot.disable()
+		removeFovCircle()
+	end
+
+	return Aimbot
+end
