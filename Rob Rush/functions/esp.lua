@@ -2,16 +2,19 @@ return function(services)
 	-- Constants.
 	local ROLE_ATTRIBUTE = "RRRole"
 	local CONTAINER_NAME = "RobRush_PlayerESP"
-	local FILL_TRANSPARENCY = 0.55
+	local FILL_TRANSPARENCY = 0.7
 	local OUTLINE_TRANSPARENCY = 0
+	local BILLBOARD_OFFSET = Vector3.new(0, 2.6, 0)
 	local TEAM_COLORS = {
 		Police = {
 			fill = Color3.fromRGB(40, 130, 255),
 			outline = Color3.fromRGB(0, 110, 255),
+			text = Color3.fromRGB(90, 175, 255),
 		},
 		Criminal = {
 			fill = Color3.fromRGB(255, 50, 50),
 			outline = Color3.fromRGB(255, 0, 0),
+			text = Color3.fromRGB(255, 90, 90),
 		},
 	}
 
@@ -20,8 +23,10 @@ return function(services)
 	local enabled = false
 	local container = nil
 	local highlights = {}
+	local billboards = {}
 	local connections = {}
 	local playerConnections = {}
+	local healthConnections = {}
 
 	local localPlayer = services.getPlayer()
 
@@ -72,12 +77,34 @@ return function(services)
 		playerConnections[player] = nil
 	end
 
+	local function clearHealthConnections(player)
+		local list = healthConnections[player]
+		if not list then
+			return
+		end
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		healthConnections[player] = nil
+	end
+
 	local function removeHighlight(player)
 		local hl = highlights[player]
 		if hl then
 			hl:Destroy()
 			highlights[player] = nil
 		end
+	end
+
+	local function removeBillboard(player)
+		local entry = billboards[player]
+		if entry then
+			if entry.gui then
+				entry.gui:Destroy()
+			end
+			billboards[player] = nil
+		end
+		clearHealthConnections(player)
 	end
 
 	local function ensureContainer()
@@ -98,6 +125,142 @@ return function(services)
 		return folder
 	end
 
+	local function getHealthColor(ratio)
+		if ratio > 0.5 then
+			local alpha = (ratio - 0.5) * 2
+			return Color3.fromRGB(math.floor(255 * (1 - alpha) + 75 * alpha), 235, 75)
+		end
+		local alpha = ratio * 2
+		return Color3.fromRGB(255, math.floor(235 * alpha), 65)
+	end
+
+	local function updateHealthDisplay(player, humanoid)
+		local entry = billboards[player]
+		if not entry or not humanoid then
+			return
+		end
+
+		local maxHealth = math.max(humanoid.MaxHealth, 1)
+		local health = math.clamp(humanoid.Health, 0, maxHealth)
+		local ratio = math.clamp(health / maxHealth, 0, 1)
+
+		entry.hpFill.Size = UDim2.fromScale(ratio, 1)
+		entry.hpFill.BackgroundColor3 = getHealthColor(ratio)
+		entry.hpLabel.Text = tostring(math.floor(health + 0.5))
+	end
+
+	local function bindHumanoidHealth(player, character)
+		clearHealthConnections(player)
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
+		if not humanoid then
+			return
+		end
+
+		healthConnections[player] = {
+			humanoid.HealthChanged:Connect(function()
+				updateHealthDisplay(player, humanoid)
+			end),
+			humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(function()
+				updateHealthDisplay(player, humanoid)
+			end),
+		}
+
+		updateHealthDisplay(player, humanoid)
+	end
+
+	local function applyBillboard(player, character, colors)
+		local adornee = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+		if not adornee then
+			removeBillboard(player)
+			return
+		end
+
+		local entry = billboards[player]
+		if not entry or not entry.gui or not entry.gui.Parent then
+			local gui = Instance.new("BillboardGui")
+			gui.Name = player.Name .. "_Tag"
+			gui.Size = UDim2.fromOffset(120, 28)
+			gui.StudsOffset = BILLBOARD_OFFSET
+			gui.AlwaysOnTop = true
+			gui.ResetOnSpawn = false
+			gui.Active = false
+			gui.LightInfluence = 0
+			gui.Parent = ensureContainer()
+
+			local nameLabel = Instance.new("TextLabel")
+			nameLabel.Name = "NameLabel"
+			nameLabel.Size = UDim2.new(1, 0, 0, 14)
+			nameLabel.Position = UDim2.fromOffset(0, 0)
+			nameLabel.BackgroundTransparency = 1
+			nameLabel.Font = Enum.Font.GothamBold
+			nameLabel.TextSize = 12
+			nameLabel.TextStrokeTransparency = 0.3
+			nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+			nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+			nameLabel.Parent = gui
+
+			local hpRow = Instance.new("Frame")
+			hpRow.Name = "HealthRow"
+			hpRow.Size = UDim2.new(1, 0, 0, 12)
+			hpRow.Position = UDim2.fromOffset(0, 15)
+			hpRow.BackgroundTransparency = 1
+			hpRow.Parent = gui
+
+			local hpTrack = Instance.new("Frame")
+			hpTrack.Name = "HealthTrack"
+			hpTrack.Size = UDim2.fromOffset(68, 3)
+			hpTrack.Position = UDim2.new(0.5, -48, 0.5, -1)
+			hpTrack.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+			hpTrack.BackgroundTransparency = 0.45
+			hpTrack.BorderSizePixel = 0
+			hpTrack.Parent = hpRow
+
+			local trackCorner = Instance.new("UICorner")
+			trackCorner.CornerRadius = UDim.new(0, 2)
+			trackCorner.Parent = hpTrack
+
+			local hpFill = Instance.new("Frame")
+			hpFill.Name = "HealthFill"
+			hpFill.Size = UDim2.fromScale(1, 1)
+			hpFill.BackgroundColor3 = Color3.fromRGB(75, 235, 75)
+			hpFill.BorderSizePixel = 0
+			hpFill.Parent = hpTrack
+
+			local fillCorner = Instance.new("UICorner")
+			fillCorner.CornerRadius = UDim.new(0, 2)
+			fillCorner.Parent = hpFill
+
+			local hpLabel = Instance.new("TextLabel")
+			hpLabel.Name = "HealthLabel"
+			hpLabel.Size = UDim2.fromOffset(26, 12)
+			hpLabel.Position = UDim2.new(0.5, 24, 0, 0)
+			hpLabel.BackgroundTransparency = 1
+			hpLabel.Font = Enum.Font.GothamMedium
+			hpLabel.TextSize = 10
+			hpLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+			hpLabel.TextStrokeTransparency = 0.35
+			hpLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+			hpLabel.TextXAlignment = Enum.TextXAlignment.Left
+			hpLabel.Text = "100"
+			hpLabel.Parent = hpRow
+
+			entry = {
+				gui = gui,
+				nameLabel = nameLabel,
+				hpFill = hpFill,
+				hpLabel = hpLabel,
+			}
+			billboards[player] = entry
+		end
+
+		entry.gui.Adornee = adornee
+		entry.gui.Enabled = true
+		entry.nameLabel.Text = player.DisplayName
+		entry.nameLabel.TextColor3 = colors.text
+
+		bindHumanoidHealth(player, character)
+	end
+
 	local function applyHighlight(player)
 		if not enabled or not player or player == localPlayer then
 			return
@@ -108,6 +271,7 @@ return function(services)
 		local character = services.getCharacter(player)
 		if not colors or not character then
 			removeHighlight(player)
+			removeBillboard(player)
 			return
 		end
 
@@ -126,6 +290,8 @@ return function(services)
 		hl.FillTransparency = FILL_TRANSPARENCY
 		hl.OutlineTransparency = OUTLINE_TRANSPARENCY
 		hl.Enabled = true
+
+		applyBillboard(player, character, colors)
 	end
 
 	local function bindPlayer(player)
@@ -134,13 +300,15 @@ return function(services)
 		end
 		clearPlayerConnections(player)
 
-		trackPlayerConnection(player, player.CharacterAdded:Connect(function()
-			task.wait(0.05)
+		trackPlayerConnection(player, player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("Humanoid", 3)
+			character:WaitForChild("Head", 3)
 			applyHighlight(player)
 		end))
 
 		trackPlayerConnection(player, player.CharacterRemoving:Connect(function()
 			removeHighlight(player)
+			removeBillboard(player)
 		end))
 
 		trackPlayerConnection(player, player:GetAttributeChangedSignal(ROLE_ATTRIBUTE):Connect(function()
@@ -192,6 +360,7 @@ return function(services)
 		trackConnection(services.Players.PlayerRemoving:Connect(function(player)
 			clearPlayerConnections(player)
 			removeHighlight(player)
+			removeBillboard(player)
 		end))
 
 		for _, player in ipairs(services.getPlayers()) do
@@ -212,8 +381,16 @@ return function(services)
 			clearPlayerConnections(player)
 		end
 
+		for player in pairs(healthConnections) do
+			clearHealthConnections(player)
+		end
+
 		for player in pairs(highlights) do
 			removeHighlight(player)
+		end
+
+		for player in pairs(billboards) do
+			removeBillboard(player)
 		end
 
 		if container then

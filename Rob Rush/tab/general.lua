@@ -1,4 +1,4 @@
-return function(window, esp)
+return function(window, esp, recoil, spread)
 	local generalTab = window:addTab({
 		title = "General",
 		icon = "eye",
@@ -7,6 +7,10 @@ return function(window, esp)
 
 	local espSection = generalTab:addSection({
 		title = "ESP",
+	})
+
+	local combatSection = generalTab:addSection({
+		title = "Combat",
 	})
 
 	local espPlayers = espSection:addToggle("espPlayers", {
@@ -20,11 +24,38 @@ return function(window, esp)
 		end,
 	})
 
+	local noRecoil = combatSection:addToggle("noRecoil", {
+		title = "No Recoil",
+		description = "Remove 100% of weapon recoil and camera kick.",
+		default = false,
+		callback = function(state)
+			if recoil and type(recoil.setEnabled) == "function" then
+				recoil.setEnabled(state)
+			end
+		end,
+	})
+
+	local noSpread = combatSection:addToggle("noSpread", {
+		title = "No Spread",
+		description = "Remove weapon spread so bullets always fly straight.",
+		default = false,
+		callback = function(state)
+			if spread and type(spread.setEnabled) == "function" then
+				spread.setEnabled(state)
+			end
+		end,
+	})
+
 	return {
 		tab = generalTab,
-		section = espSection,
+		sections = {
+			esp = espSection,
+			combat = combatSection,
+		},
 		controls = {
 			espPlayers = espPlayers,
+			noRecoil = noRecoil,
+			noSpread = noSpread,
 		},
 	}
 end

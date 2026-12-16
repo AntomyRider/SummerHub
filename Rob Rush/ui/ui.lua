@@ -1,4 +1,4 @@
-return function(services, esp, import)
+return function(services, esp, recoil, spread, import)
 	local UI_URL = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua"
 	local uiLib = assert(loadstring(services.httpGet(UI_URL), "UI/Ios.lua"))()
 
@@ -7,7 +7,7 @@ return function(services, esp, import)
 		icon = "124076689637243",
 	})
 
-	local generalTab = import("tab/general.lua")(window, esp)
+	local generalTab = import("tab/general.lua")(window, esp, recoil, spread)
 
 	local function destroy()
 		if window and window.screenGui and window.screenGui.Parent then

@@ -25,6 +25,29 @@ local Services = {
 	Teams = teamsService,
 }
 
+local gunFeelCache = nil
+
+---Return the RobRushWeapons.GunFeel module table if available.
+function Services.getGunFeel()
+	if gunFeelCache then
+		return gunFeelCache
+	end
+
+	local weaponsFolder = replicatedStorage:WaitForChild("RobRushWeapons", 10)
+	local gunFeelModule = weaponsFolder and weaponsFolder:WaitForChild("GunFeel", 10) or nil
+	if not gunFeelModule or not gunFeelModule:IsA("ModuleScript") then
+		return nil
+	end
+
+	local ok, mod = pcall(require, gunFeelModule)
+	if ok and type(mod) == "table" then
+		gunFeelCache = mod
+		return mod
+	end
+
+	return nil
+end
+
 ---Return the local player instance.
 function Services.getPlayer()
 	return localPlayer
