@@ -2,6 +2,7 @@ return function(services)
 	-- State.
 	local Aimbot = {}
 	local enabled = false
+	local lockMode = "On Shoot"
 	local targetPart = "Head"
 	local fovRadius = 150
 	local showFov = false
@@ -118,7 +119,15 @@ return function(services)
 		end)
 	end
 
-	---Find the closest valid target inside the FOV circle.
+	local function isLockActive(args)
+		if lockMode == "Right Click" then
+			return services.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+				or (args and args[5] == true)
+		end
+		return true
+	end
+
+	---Find the closest valid target inside the FOV circle, preferring standing targets (HP > 1).
 	function Aimbot.getClosestTarget()
 		local camera = services.Workspace.CurrentCamera
 		if not camera then
@@ -129,22 +138,34 @@ return function(services)
 		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
 		local camPos = camera.CFrame.Position
 
-		local bestTarget = nil
-		local bestDist = fovRadius
+		local bestStanding = nil
+		local bestStandingDist = fovRadius
+		local bestDowned = nil
+		local bestDownedDist = fovRadius
 
 		for _, player in ipairs(services.getPlayers()) do
 			if isValidTeamTarget(player) then
 				local character = services.getCharacter(player)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
-				local part = (humanoid and humanoid.Health > 0) and resolveTargetPart(character) or nil
+				local health = humanoid and humanoid.Health or 0
+				local part = health > 0 and resolveTargetPart(character) or nil
 				if part then
 					local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
 					if onScreen and screenPos.Z > 0 then
 						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-						if dist <= bestDist then
-							if not wallCheck or isVisible(camPos, part, character) then
-								bestDist = dist
-								bestTarget = {
+						if dist <= fovRadius and (not wallCheck or isVisible(camPos, part, character)) then
+							if health > 1 then
+								if dist <= bestStandingDist then
+									bestStandingDist = dist
+									bestStanding = {
+										player = player,
+										part = part,
+										distance = dist,
+									}
+								end
+							elseif dist <= bestDownedDist then
+								bestDownedDist = dist
+								bestDowned = {
 									player = player,
 									part = part,
 									distance = dist,
@@ -156,7 +177,7 @@ return function(services)
 			end
 		end
 
-		return bestTarget
+		return bestStanding or bestDowned
 	end
 
 	---Enable Silent Aim bullet locking within FOV.
@@ -169,6 +190,11 @@ return function(services)
 		services.setComputeShotHook("aimbot", {
 			priority = 20,
 			before = function(args)
+				if not isLockActive(args) then
+					args._aimbotTarget = nil
+					return
+				end
+
 				local target = Aimbot.getClosestTarget()
 				args._aimbotTarget = target
 				if target and typeof(args[4]) == "CFrame" then
@@ -220,6 +246,15 @@ return function(services)
 	---Return whether Silent Aim is currently enabled.
 	function Aimbot.isEnabled()
 		return enabled
+	end
+
+	---Set target lock mode ("On Shoot" or "Right Click").
+	function Aimbot.setLockMode(mode)
+		if mode == "Right Click" then
+			lockMode = "Right Click"
+		else
+			lockMode = "On Shoot"
+		end
 	end
 
 	---Set target body part ("Head" or "Body").

@@ -7,7 +7,8 @@ return function(services, esp, recoil, spread, aimbot, import)
 		icon = "124076689637243",
 	})
 
-	local generalTab = import("tab/general.lua")(window, esp, recoil, spread, aimbot)
+	local generalTab = import("tab/general.lua")(window, esp, recoil, spread)
+	local aimbotTab = import("tab/aimbot.lua")(window, aimbot)
 
 	local function destroy()
 		if window and window.screenGui and window.screenGui.Parent then
@@ -19,6 +20,7 @@ return function(services, esp, recoil, spread, aimbot, import)
 		window = window,
 		tabs = {
 			general = generalTab,
+			aimbot = aimbotTab,
 		},
 		destroy = destroy,
 	}
