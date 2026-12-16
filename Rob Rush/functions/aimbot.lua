@@ -3,7 +3,7 @@ return function(services)
 	local Aimbot = {}
 	local enabled = false
 	local lockMode = "On Shoot"
-	local targetPart = "Head"
+	local smartShooting = true
 	local fovRadius = 150
 	local showFov = false
 	local wallCheck = false
@@ -12,8 +12,16 @@ return function(services)
 
 	local localPlayer = services.getPlayer()
 
-	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
-	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
+	local SMART_CANDIDATES = {
+		"Head",
+		"UpperTorso",
+		"Torso",
+		"LowerTorso",
+		"RightUpperArm",
+		"LeftUpperArm",
+		"RightUpperLeg",
+		"LeftUpperLeg",
+	}
 
 	-- Police skips Police; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
@@ -59,16 +67,27 @@ return function(services)
 		return false
 	end
 
-	-- Prefer visible primary limb, falling back to other visible limbs if occluded.
+	-- Prefer highest-priority visible limb when Smart Shooting is on, else primary Head.
 	local function resolveBestPart(character, origin)
 		if not character then
 			return nil
 		end
 
-		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
-		local firstExisting = nil
+		if not smartShooting then
+			local primary = character:FindFirstChild("Head")
+				or character:FindFirstChild("UpperTorso")
+				or character:FindFirstChild("Torso")
+			if not primary then
+				return nil
+			end
+			if wallCheck and not isVisible(origin, primary, character) then
+				return nil
+			end
+			return primary
+		end
 
-		for _, name in ipairs(candidates) do
+		local firstExisting = nil
+		for _, name in ipairs(SMART_CANDIDATES) do
 			local part = character:FindFirstChild(name)
 			if part then
 				if not firstExisting then
@@ -288,13 +307,9 @@ return function(services)
 		end
 	end
 
-	---Set target body part ("Head" or "Body").
-	function Aimbot.setTargetPart(partName)
-		if partName == "Body" then
-			targetPart = "Body"
-		else
-			targetPart = "Head"
-		end
+	---Toggle Smart Shooting priority visible-limb selection.
+	function Aimbot.setSmartShooting(state)
+		smartShooting = state == true
 	end
 
 	---Set FOV circle radius in pixels.

@@ -1,8 +1,9 @@
 return function(services)
 	-- Constants.
+	local TRACER_NAME = "RobRush_BulletTracer"
 	local TRACER_COLOR = Color3.fromRGB(80, 200, 255)
-	local TRACER_WIDTH = 0.08
-	local TRACER_DURATION = 0.4
+	local TRACER_WIDTH = 0.14
+	local TRACER_DURATION = 0.5
 
 	-- State.
 	local Tracers = {}
@@ -19,6 +20,26 @@ return function(services)
 		end
 	end
 
+	-- Start visual tracer from the character's hand/front so it isn't edge-on to the camera.
+	local function getVisualMuzzlePos(fallbackPos)
+		local character = services.getCharacter()
+		if not character then
+			return fallbackPos
+		end
+
+		local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+		if hand and hand:IsA("BasePart") then
+			return hand.Position
+		end
+
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			return hrp.Position + hrp.CFrame.LookVector * 1.5 + Vector3.new(0, 1.2, 0)
+		end
+
+		return fallbackPos
+	end
+
 	local function spawnTracer(startPos, endPos)
 		local terrain = services.Workspace.Terrain
 		if not terrain or (endPos - startPos).Magnitude < 0.1 then
@@ -26,23 +47,28 @@ return function(services)
 		end
 
 		local startAtt = Instance.new("Attachment")
+		startAtt.Name = TRACER_NAME
 		startAtt.WorldPosition = startPos
 		startAtt.Parent = terrain
 
 		local endAtt = Instance.new("Attachment")
+		endAtt.Name = TRACER_NAME
 		endAtt.WorldPosition = endPos
 		endAtt.Parent = terrain
 
 		local beam = Instance.new("Beam")
+		beam.Name = TRACER_NAME
 		beam.Attachment0 = startAtt
 		beam.Attachment1 = endAtt
 		beam.FaceCamera = true
+		beam.Segments = 1
 		beam.LightEmission = 1
 		beam.LightInfluence = 0
 		beam.Width0 = TRACER_WIDTH
 		beam.Width1 = TRACER_WIDTH
 		beam.Color = ColorSequence.new(TRACER_COLOR)
-		beam.Transparency = NumberSequence.new(0.1)
+		beam.Transparency = NumberSequence.new(0)
+		beam.Enabled = true
 		beam.Parent = startAtt
 
 		local entry = {
@@ -59,7 +85,7 @@ return function(services)
 				if alpha >= 1 then
 					break
 				end
-				beam.Transparency = NumberSequence.new(0.1 + 0.9 * alpha)
+				beam.Transparency = NumberSequence.new(alpha)
 				task.wait()
 			end
 			destroyEntry(entry)
@@ -86,10 +112,11 @@ return function(services)
 				local startOffset = shot.start or 0
 
 				for _, dir in ipairs(shot.pellets) do
-					local startPos = shot.origin + dir * startOffset
-					local hit = gunFeel and gunFeel.cast and gunFeel.cast(startPos, dir * range, shot.params) or nil
-					local endPos = hit and hit.Position or (startPos + dir * math.min(range, 300))
-					spawnTracer(startPos, endPos)
+					local rayStart = shot.origin + dir * startOffset
+					local hit = gunFeel and gunFeel.cast and gunFeel.cast(rayStart, dir * range, shot.params) or nil
+					local endPos = hit and hit.Position or (rayStart + dir * math.min(range, 300))
+					local muzzlePos = getVisualMuzzlePos(rayStart)
+					spawnTracer(muzzlePos, endPos)
 				end
 			end,
 		})
