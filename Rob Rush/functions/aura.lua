@@ -118,6 +118,7 @@ return function(services)
 	end
 
 	local function findTarget(origin)
+		local localIsPolice = services.getPlayerRole(localPlayer) == "Police"
 		local bestStanding = nil
 		local bestStandingDist = range
 		local bestDowned = nil
@@ -128,12 +129,13 @@ return function(services)
 				local character = services.getCharacter(player)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 				local health = humanoid and humanoid.Health or 0
-				if health > 0 then
+				local isDowned = health > 0 and services.isPlayerDowned(player) or false
+				if health > 0 and not (localIsPolice and isDowned) then
 					local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
 					if part then
 						local dist = (part.Position - origin).Magnitude
 						if dist <= range then
-							if health > 1 then
+							if not isDowned then
 								if dist <= bestStandingDist then
 									bestStandingDist = dist
 									bestStanding = {

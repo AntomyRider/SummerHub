@@ -209,6 +209,7 @@ return function(services)
 		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
 		local camPos = camera.CFrame.Position
 
+		local localIsPolice = services.getPlayerRole(localPlayer) == "Police"
 		local bestStanding = nil
 		local bestStandingDist = fovRadius
 		local bestDowned = nil
@@ -219,28 +220,31 @@ return function(services)
 				local character = services.getCharacter(player)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 				local health = humanoid and humanoid.Health or 0
-				local part = health > 0 and resolveBestPart(character, camPos) or nil
-				if part then
-					local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
-					if onScreen and screenPos.Z > 0 then
-						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-						if dist <= fovRadius then
-							if health > 1 then
-								if dist <= bestStandingDist then
-									bestStandingDist = dist
-									bestStanding = {
+				local isDowned = health > 0 and services.isPlayerDowned(player) or false
+				if health > 0 and not (localIsPolice and isDowned) then
+					local part = resolveBestPart(character, camPos)
+					if part then
+						local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+						if onScreen and screenPos.Z > 0 then
+							local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+							if dist <= fovRadius then
+								if not isDowned then
+									if dist <= bestStandingDist then
+										bestStandingDist = dist
+										bestStanding = {
+											player = player,
+											part = part,
+											distance = dist,
+										}
+									end
+								elseif dist <= bestDownedDist then
+									bestDownedDist = dist
+									bestDowned = {
 										player = player,
 										part = part,
 										distance = dist,
 									}
 								end
-							elseif dist <= bestDownedDist then
-								bestDownedDist = dist
-								bestDowned = {
-									player = player,
-									part = part,
-									distance = dist,
-								}
 							end
 						end
 					end

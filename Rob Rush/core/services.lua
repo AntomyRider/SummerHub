@@ -120,6 +120,17 @@ function Services.getPlayerRole(player)
 	return rawRole
 end
 
+---Return true when the player is alive but knocked down.
+function Services.isPlayerDowned(player)
+	local character = Services.getCharacter(player)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
+	if not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+
+	return humanoid.Health <= 1 or character:GetAttribute("KnockedBy") ~= nil
+end
+
 ---Register or unregister a GunFeel.computeShot hook so modules compose cleanly.
 function Services.setComputeShotHook(id, hookTable)
 	local gunFeel = Services.getGunFeel()
