@@ -3,7 +3,7 @@ return function(services)
 	local Aimbot = {}
 	local enabled = false
 	local lockMode = "On Shoot"
-	local smartShooting = true
+	local targetPart = "Head"
 	local fovRadius = 150
 	local showFov = false
 	local wallCheck = false
@@ -12,16 +12,8 @@ return function(services)
 
 	local localPlayer = services.getPlayer()
 
-	local SMART_CANDIDATES = {
-		"Head",
-		"UpperTorso",
-		"Torso",
-		"LowerTorso",
-		"RightUpperArm",
-		"LeftUpperArm",
-		"RightUpperLeg",
-		"LeftUpperLeg",
-	}
+	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
+	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 
 	-- Police skips Police; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
@@ -67,27 +59,16 @@ return function(services)
 		return false
 	end
 
-	-- Prefer highest-priority visible limb when Smart Shooting is on, else primary Head.
+	-- Prefer visible primary limb, falling back to other visible limbs if occluded.
 	local function resolveBestPart(character, origin)
 		if not character then
 			return nil
 		end
 
-		if not smartShooting then
-			local primary = character:FindFirstChild("Head")
-				or character:FindFirstChild("UpperTorso")
-				or character:FindFirstChild("Torso")
-			if not primary then
-				return nil
-			end
-			if wallCheck and not isVisible(origin, primary, character) then
-				return nil
-			end
-			return primary
-		end
-
+		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
 		local firstExisting = nil
-		for _, name in ipairs(SMART_CANDIDATES) do
+
+		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
 			if part then
 				if not firstExisting then
@@ -307,9 +288,13 @@ return function(services)
 		end
 	end
 
-	---Toggle Smart Shooting priority visible-limb selection.
-	function Aimbot.setSmartShooting(state)
-		smartShooting = state == true
+	---Set target body part ("Head" or "Body").
+	function Aimbot.setTargetPart(partName)
+		if partName == "Body" then
+			targetPart = "Body"
+		else
+			targetPart = "Head"
+		end
 	end
 
 	---Set FOV circle radius in pixels.

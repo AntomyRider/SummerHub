@@ -64,7 +64,7 @@ return function(services)
 	end
 
 	local function applyToInstance(inst)
-		if not inst or inst.Name == "RobRush_BulletTracer" then
+		if not inst then
 			return
 		end
 

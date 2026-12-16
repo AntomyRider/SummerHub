@@ -31,13 +31,13 @@ return function(window, aimbot)
 		end,
 	})
 
-	local smartShooting = aimbotSection:addToggle("smartShooting", {
-		title = "Smart Shooting",
-		description = "Automatically target the highest-priority visible limb (Head -> Torso -> Limbs).",
-		default = true,
-		callback = function(state)
-			if aimbot and type(aimbot.setSmartShooting) == "function" then
-				aimbot.setSmartShooting(state)
+	local aimTargetPart = aimbotSection:addDropdown("aimTargetPart", {
+		title = "Target Part",
+		values = { "Head", "Body" },
+		default = "Head",
+		callback = function(selected)
+			if aimbot and type(aimbot.setTargetPart) == "function" and selected ~= nil then
+				aimbot.setTargetPart(tostring(selected))
 			end
 		end,
 	})
@@ -85,7 +85,7 @@ return function(window, aimbot)
 		controls = {
 			silentAim = silentAim,
 			aimLockMode = aimLockMode,
-			smartShooting = smartShooting,
+			aimTargetPart = aimTargetPart,
 			showFov = showFov,
 			fovRadius = fovRadius,
 			aimWallCheck = aimWallCheck,
