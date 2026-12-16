@@ -1,0 +1,85 @@
+-- Constants.
+local USE_LOCAL = true
+local LOCAL_DIR = "Rob Rush/"
+local REMOTE_BASE = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/Rob%20Rush/"
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
+-- Clean up previous execution when re-running.
+if shared and shared.RobRush and type(shared.RobRush.destroy) == "function" then
+	pcall(shared.RobRush.destroy)
+end
+
+-- Fetch remote source via custom request function with HttpGet fallback.
+local function httpGet(url)
+	local requestFn = request or http_request or (syn and syn.request)
+	if type(requestFn) == "function" then
+		local ok, response = pcall(requestFn, {
+			Url = url,
+			Method = "GET",
+		})
+		if ok and type(response) == "table" and type(response.Body) == "string" and response.Body ~= "" then
+			return response.Body
+		end
+	end
+
+	return game:HttpGet(url, true)
+end
+
+local function import(relPath)
+	local src = nil
+	if USE_LOCAL and type(isfile) == "function" and type(readfile) == "function" then
+		local localPath = LOCAL_DIR .. relPath
+		if isfile(localPath) then
+			src = readfile(localPath)
+		elseif isfile(relPath) then
+			src = readfile(relPath)
+		end
+	end
+
+	if src == nil then
+		src = httpGet(REMOTE_BASE .. relPath)
+	end
+
+	return assert(loadstring(src, relPath))()
+end
+
+local function onInitializeError(err)
+	warn("[RobRush] Failed to initialize:", err)
+	warn(debug.traceback())
+end
+
+local function initializeScript()
+	local services = import("core/services.lua")
+	local esp = import("functions/esp.lua")(services)
+	local ui = import("ui/ui.lua")(services, esp, import)
+
+	local function destroy()
+		if esp and type(esp.destroy) == "function" then
+			esp.destroy()
+		end
+		if ui and type(ui.destroy) == "function" then
+			ui.destroy()
+		end
+	end
+
+	local instance = {
+		services = services,
+		esp = esp,
+		ui = ui,
+		destroy = destroy,
+	}
+
+	if shared then
+		shared.RobRush = instance
+	end
+
+	return instance
+end
+
+local ok, result = xpcall(initializeScript, onInitializeError)
+if ok then
+	return result
+end
