@@ -1,4 +1,4 @@
-return function(window, esp, recoil, spread, reload)
+return function(window, esp, recoil, spread, reload, tracers)
 	local generalTab = window:addTab({
 		title = "General",
 		icon = "eye",
@@ -20,6 +20,17 @@ return function(window, esp, recoil, spread, reload)
 		callback = function(state)
 			if esp and type(esp.setEnabled) == "function" then
 				esp.setEnabled(state)
+			end
+		end,
+	})
+
+	local bulletTracers = espSection:addToggle("bulletTracers", {
+		title = "Bullet Tracers",
+		description = "Draw visible tracer lines along every fired bullet path.",
+		default = false,
+		callback = function(state)
+			if tracers and type(tracers.setEnabled) == "function" then
+				tracers.setEnabled(state)
 			end
 		end,
 	})
@@ -65,6 +76,7 @@ return function(window, esp, recoil, spread, reload)
 		},
 		controls = {
 			espPlayers = espPlayers,
+			bulletTracers = bulletTracers,
 			noRecoil = noRecoil,
 			noSpread = noSpread,
 			autoReload = autoReload,
