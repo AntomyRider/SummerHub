@@ -137,19 +137,19 @@ return function(services)
 		trackPlayerConnection(player, player.CharacterAdded:Connect(function()
 			task.wait(0.05)
 			applyHighlight(player)
-		}))
+		end))
 
 		trackPlayerConnection(player, player.CharacterRemoving:Connect(function()
 			removeHighlight(player)
-		}))
+		end))
 
 		trackPlayerConnection(player, player:GetAttributeChangedSignal(ROLE_ATTRIBUTE):Connect(function()
 			applyHighlight(player)
-		}))
+		end))
 
 		trackPlayerConnection(player, player:GetPropertyChangedSignal("Team"):Connect(function()
 			applyHighlight(player)
-		}))
+		end))
 
 		applyHighlight(player)
 	end
@@ -187,12 +187,12 @@ return function(services)
 
 		trackConnection(services.Players.PlayerAdded:Connect(function(player)
 			bindPlayer(player)
-		}))
+		end))
 
 		trackConnection(services.Players.PlayerRemoving:Connect(function(player)
 			clearPlayerConnections(player)
 			removeHighlight(player)
-		}))
+		end))
 
 		for _, player in ipairs(services.getPlayers()) do
 			bindPlayer(player)
