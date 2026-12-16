@@ -1,4 +1,4 @@
-return function(window, aimbot)
+return function(window, aimbot, aura)
 	local aimbotTab = window:addTab({
 		title = "Aimbot",
 		icon = "crosshair",
@@ -7,6 +7,10 @@ return function(window, aimbot)
 
 	local aimbotSection = aimbotTab:addSection({
 		title = "Aimbot",
+	})
+
+	local auraSection = aimbotTab:addSection({
+		title = "Aura Shooting",
 	})
 
 	local silentAim = aimbotSection:addToggle("silentAim", {
@@ -36,8 +40,15 @@ return function(window, aimbot)
 		values = { "Head", "Body" },
 		default = "Head",
 		callback = function(selected)
-			if aimbot and type(aimbot.setTargetPart) == "function" and selected ~= nil then
-				aimbot.setTargetPart(tostring(selected))
+			if selected == nil then
+				return
+			end
+			local partName = tostring(selected)
+			if aimbot and type(aimbot.setTargetPart) == "function" then
+				aimbot.setTargetPart(partName)
+			end
+			if aura and type(aura.setTargetPart) == "function" then
+				aura.setTargetPart(partName)
 			end
 		end,
 	})
@@ -68,27 +79,46 @@ return function(window, aimbot)
 		end,
 	})
 
-	local aimWallCheck = aimbotSection:addToggle("aimWallCheck", {
-		title = "Wall Check",
-		description = "Only lock onto targets visible from the camera.",
+	local auraShooting = auraSection:addToggle("auraShooting", {
+		title = "Aura Shooting",
+		description = "Automatically shoot enemies within range (360°, Wall Check on).",
 		default = false,
 		callback = function(state)
-			if aimbot and type(aimbot.setWallCheck) == "function" then
-				aimbot.setWallCheck(state)
+			if aura and type(aura.setEnabled) == "function" then
+				aura.setEnabled(state)
+			end
+		end,
+	})
+
+	local auraRange = auraSection:addSlider("auraRange", {
+		title = "Aura Range",
+		description = "Maximum distance in studs for Aura Shooting.",
+		min = 20,
+		max = 200,
+		rounding = 0,
+		suffix = " studs",
+		default = 80,
+		callback = function(value)
+			if aura and type(aura.setRange) == "function" then
+				aura.setRange(value)
 			end
 		end,
 	})
 
 	return {
 		tab = aimbotTab,
-		section = aimbotSection,
+		sections = {
+			aimbot = aimbotSection,
+			aura = auraSection,
+		},
 		controls = {
 			silentAim = silentAim,
 			aimLockMode = aimLockMode,
 			aimTargetPart = aimTargetPart,
 			showFov = showFov,
 			fovRadius = fovRadius,
-			aimWallCheck = aimWallCheck,
+			auraShooting = auraShooting,
+			auraRange = auraRange,
 		},
 	}
 end

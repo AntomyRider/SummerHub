@@ -6,7 +6,7 @@ return function(services)
 	local targetPart = "Head"
 	local fovRadius = 150
 	local showFov = false
-	local wallCheck = false
+	local wallCheck = true
 	local fovCircle = nil
 	local renderConn = nil
 
