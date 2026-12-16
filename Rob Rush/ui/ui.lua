@@ -1,4 +1,4 @@
-return function(services, esp, recoil, spread, aimbot, import)
+return function(services, esp, recoil, spread, aimbot, fpsBoost, import)
 	local UI_URL = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua"
 	local uiLib = assert(loadstring(services.httpGet(UI_URL), "UI/Ios.lua"))()
 
@@ -9,6 +9,7 @@ return function(services, esp, recoil, spread, aimbot, import)
 
 	local generalTab = import("tab/general.lua")(window, esp, recoil, spread)
 	local aimbotTab = import("tab/aimbot.lua")(window, aimbot)
+	local settingTab = import("tab/setting.lua")(window, fpsBoost)
 
 	local function destroy()
 		if window and window.screenGui and window.screenGui.Parent then
@@ -21,6 +22,7 @@ return function(services, esp, recoil, spread, aimbot, import)
 		tabs = {
 			general = generalTab,
 			aimbot = aimbotTab,
+			setting = settingTab,
 		},
 		destroy = destroy,
 	}

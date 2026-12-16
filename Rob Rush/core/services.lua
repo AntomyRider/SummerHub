@@ -8,6 +8,8 @@ local userInputService = game:GetService("UserInputService")
 local tweenService = game:GetService("TweenService")
 local coreGui = game:GetService("CoreGui")
 local teamsService = game:GetService("Teams")
+local lightingService = game:GetService("Lighting")
+local materialService = game:GetService("MaterialService")
 
 local localPlayer = playersService.LocalPlayer
 
@@ -23,6 +25,8 @@ local Services = {
 	TweenService = tweenService,
 	CoreGui = coreGui,
 	Teams = teamsService,
+	Lighting = lightingService,
+	MaterialService = materialService,
 }
 
 local gunFeelCache = nil
