@@ -30,7 +30,7 @@ return function(services)
 		return true
 	end
 
-	-- Match GunFeel.cast by skipping HumanoidRootPart hits during visibility raycasts.
+	-- Match GunFeel.cast and CarHit so targets inside cars are shootable through glass.
 	local function isVisible(origin, part, character)
 		local filter = {}
 		local localChar = services.getCharacter(localPlayer)
@@ -43,6 +43,13 @@ return function(services)
 		params.FilterDescendantsInstances = filter
 
 		local direction = part.Position - origin
+		local dist = direction.Magnitude
+		if dist <= 0.001 then
+			return true
+		end
+		local unitDir = direction.Unit
+		local carHit = services.getCarHit()
+
 		for _ = 1, 8 do
 			local result = services.Workspace:Raycast(origin, direction, params)
 			if not result then
@@ -53,7 +60,41 @@ return function(services)
 				params.FilterDescendantsInstances = filter
 				continue
 			end
-			return result.Instance and result.Instance:IsDescendantOf(character)
+			if result.Instance and result.Instance:IsDescendantOf(character) then
+				return true
+			end
+
+			if carHit and result.Instance then
+				local okCar, car, info = pcall(carHit.carOf, result.Instance)
+				if okCar and car and car:FindFirstChild("Chassis") then
+					local chassisCF = car.Chassis.CFrame
+					local localOrigin = chassisCF:PointToObjectSpace(origin)
+					local localDir = chassisCF:VectorToObjectSpace(unitDir)
+					local okCast, hitType, _, personHit = pcall(
+						carHit.cast,
+						car,
+						info,
+						chassisCF,
+						localOrigin,
+						localDir,
+						dist + 2,
+						localChar
+					)
+					if okCast then
+						if hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
+							return true
+						elseif hitType == "body" then
+							return false
+						end
+					end
+
+					table.insert(filter, car)
+					params.FilterDescendantsInstances = filter
+					continue
+				end
+			end
+
+			return false
 		end
 
 		return false

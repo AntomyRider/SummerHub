@@ -28,7 +28,7 @@ return function(services)
 		return true
 	end
 
-	-- Match GunFeel.cast by skipping HumanoidRootPart hits during wall checks.
+	-- Match GunFeel.cast and CarHit so targets inside cars are shootable through glass.
 	local function isVisible(origin, part, character)
 		local filter = {}
 		local localChar = services.getCharacter(localPlayer)
@@ -41,36 +41,80 @@ return function(services)
 		params.FilterDescendantsInstances = filter
 
 		local direction = part.Position - origin
+		local dist = direction.Magnitude
+		if dist <= 0.001 then
+			return true, nil, part.Position, part
+		end
+		local unitDir = direction.Unit
+		local carHit = services.getCarHit()
+
 		for _ = 1, 8 do
 			local result = services.Workspace:Raycast(origin, direction, params)
 			if not result then
-				return true
+				return true, nil, part.Position, part
 			end
 			if result.Instance and result.Instance.Name == "HumanoidRootPart" then
 				table.insert(filter, result.Instance)
 				params.FilterDescendantsInstances = filter
 				continue
 			end
-			return result.Instance and result.Instance:IsDescendantOf(character)
+			if result.Instance and result.Instance:IsDescendantOf(character) then
+				return true, nil, part.Position, part
+			end
+
+			if carHit and result.Instance then
+				local okCar, car, info = pcall(carHit.carOf, result.Instance)
+				if okCar and car and car:FindFirstChild("Chassis") then
+					local chassisCF = car.Chassis.CFrame
+					local localOrigin = chassisCF:PointToObjectSpace(origin)
+					local localDir = chassisCF:VectorToObjectSpace(unitDir)
+					local okCast, hitType, _, personHit = pcall(
+						carHit.cast,
+						car,
+						info,
+						chassisCF,
+						localOrigin,
+						localDir,
+						dist + 2,
+						localChar
+					)
+					if okCast then
+						if hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
+							return true, { car, localOrigin, localDir }, personHit.Position, personHit.Instance
+						elseif hitType == "body" then
+							return false, nil, nil, nil
+						end
+					end
+
+					table.insert(filter, car)
+					params.FilterDescendantsInstances = filter
+					continue
+				end
+			end
+
+			return false, nil, nil, nil
 		end
 
-		return false
+		return false, nil, nil, nil
 	end
 
 	local function resolveVisiblePart(character, origin)
 		if not character then
-			return nil
+			return nil, nil, nil, nil
 		end
 
 		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
 		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
-			if part and isVisible(origin, part, character) then
-				return part
+			if part then
+				local visible, carHitData, hitPos, hitInst = isVisible(origin, part, character)
+				if visible then
+					return part, carHitData, hitPos, hitInst
+				end
 			end
 		end
 
-		return nil
+		return nil, nil, nil, nil
 	end
 
 	local function findTarget(origin)
@@ -85,7 +129,7 @@ return function(services)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 				local health = humanoid and humanoid.Health or 0
 				if health > 0 then
-					local part = resolveVisiblePart(character, origin)
+					local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
 					if part then
 						local dist = (part.Position - origin).Magnitude
 						if dist <= range then
@@ -95,6 +139,9 @@ return function(services)
 									bestStanding = {
 										player = player,
 										part = part,
+										carHit = carHitData,
+										hitPos = hitPos or part.Position,
+										hitInst = hitInst or part,
 										distance = dist,
 									}
 								end
@@ -103,6 +150,9 @@ return function(services)
 								bestDowned = {
 									player = player,
 									part = part,
+									carHit = carHitData,
+									hitPos = hitPos or part.Position,
+									hitInst = hitInst or part,
 									distance = dist,
 								}
 							end
@@ -172,13 +222,13 @@ return function(services)
 			local hitParts = {}
 			local carHits = {}
 			for i = 1, pellets do
-				hitPositions[i] = target.part.Position
-				hitParts[i] = target.part
-				carHits[i] = false
+				hitPositions[i] = target.hitPos
+				hitParts[i] = target.hitInst
+				carHits[i] = target.carHit or false
 			end
 			combatRemote:FireServer("shoot", origin, hitPositions, hitParts, carHits)
 		else
-			combatRemote:FireServer("shoot", origin, target.part.Position, target.part, nil)
+			combatRemote:FireServer("shoot", origin, target.hitPos, target.hitInst, target.carHit)
 		end
 	end
 
