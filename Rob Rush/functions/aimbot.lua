@@ -12,21 +12,8 @@ return function(services)
 
 	local localPlayer = services.getPlayer()
 
-	-- Resolve target limb; GunFeel.cast skips HumanoidRootPart so Body prefers torso parts.
-	local function resolveTargetPart(character)
-		if not character then
-			return nil
-		end
-		if targetPart == "Head" then
-			return character:FindFirstChild("Head")
-				or character:FindFirstChild("UpperTorso")
-				or character:FindFirstChild("Torso")
-		end
-		return character:FindFirstChild("UpperTorso")
-			or character:FindFirstChild("Torso")
-			or character:FindFirstChild("LowerTorso")
-			or character:FindFirstChild("HumanoidRootPart")
-	end
+	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
+	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 
 	-- Police skips Police; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
@@ -43,17 +30,60 @@ return function(services)
 		return true
 	end
 
+	-- Match GunFeel.cast by skipping HumanoidRootPart hits during visibility raycasts.
 	local function isVisible(origin, part, character)
+		local filter = {}
+		local localChar = services.getCharacter(localPlayer)
+		if localChar then
+			table.insert(filter, localChar)
+		end
+
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		local localChar = services.getCharacter(localPlayer)
-		params.FilterDescendantsInstances = localChar and { localChar } or {}
+		params.FilterDescendantsInstances = filter
 
-		local result = services.Workspace:Raycast(origin, part.Position - origin, params)
-		if not result then
-			return true
+		local direction = part.Position - origin
+		for _ = 1, 8 do
+			local result = services.Workspace:Raycast(origin, direction, params)
+			if not result then
+				return true
+			end
+			if result.Instance and result.Instance.Name == "HumanoidRootPart" then
+				table.insert(filter, result.Instance)
+				params.FilterDescendantsInstances = filter
+				continue
+			end
+			return result.Instance and result.Instance:IsDescendantOf(character)
 		end
-		return result.Instance and result.Instance:IsDescendantOf(character)
+
+		return false
+	end
+
+	-- Prefer visible primary limb, falling back to other visible limbs if occluded.
+	local function resolveBestPart(character, origin)
+		if not character then
+			return nil
+		end
+
+		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
+		local firstExisting = nil
+
+		for _, name in ipairs(candidates) do
+			local part = character:FindFirstChild(name)
+			if part then
+				if not firstExisting then
+					firstExisting = part
+				end
+				if isVisible(origin, part, character) then
+					return part
+				end
+			end
+		end
+
+		if not wallCheck then
+			return firstExisting
+		end
+		return nil
 	end
 
 	local function ensureFovCircle()
@@ -148,12 +178,12 @@ return function(services)
 				local character = services.getCharacter(player)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 				local health = humanoid and humanoid.Health or 0
-				local part = health > 0 and resolveTargetPart(character) or nil
+				local part = health > 0 and resolveBestPart(character, camPos) or nil
 				if part then
 					local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
 					if onScreen and screenPos.Z > 0 then
 						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-						if dist <= fovRadius and (not wallCheck or isVisible(camPos, part, character)) then
+						if dist <= fovRadius then
 							if health > 1 then
 								if dist <= bestStandingDist then
 									bestStandingDist = dist
@@ -213,6 +243,7 @@ return function(services)
 				end
 
 				local dir = delta.Unit
+				shot.start = math.min(shot.start or 0, math.max(0, delta.Magnitude - 0.5))
 				shot.dir = dir
 				shot.spreadX = 0
 				shot.spreadY = 0
