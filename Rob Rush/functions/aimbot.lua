@@ -15,7 +15,7 @@ return function(services)
 	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
 	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 
-	-- Police skips Police; Criminal has no team exclusions.
+	-- Police skips Police and Civilian; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
 		if not player or player == localPlayer then
 			return false
@@ -23,7 +23,7 @@ return function(services)
 
 		local localRole = services.getPlayerRole(localPlayer)
 		local targetRole = services.getPlayerRole(player)
-		if localRole == "Police" and targetRole == "Police" then
+		if localRole == "Police" and (targetRole == "Police" or targetRole == "Civilian") then
 			return false
 		end
 
