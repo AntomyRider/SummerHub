@@ -281,7 +281,7 @@ return function(services, tracers)
 	function Aura.setRange(value)
 		local num = tonumber(value)
 		if num then
-			range = math.clamp(num, 20, 200)
+			range = math.clamp(num, 20, 400)
 		end
 	end
 

@@ -105,7 +105,7 @@ return function(window, aimbot, aura, targetHud)
 		title = "Aura Range",
 		description = "Maximum distance in studs for Aura Shooting.",
 		min = 20,
-		max = 200,
+		max = 400,
 		rounding = 0,
 		suffix = " studs",
 		default = 80,

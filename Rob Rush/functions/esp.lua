@@ -2,6 +2,8 @@ return function(services)
 	-- Constants.
 	local ROLE_ATTRIBUTE = "RRRole"
 	local WEAPON_ATTRIBUTE = "Weapon"
+	local PRIMARY_WEAPON_ATTRIBUTE = "RREq_weapon_0"
+	local SECONDARY_WEAPON_ATTRIBUTE = "RREq_weapon_1"
 	local CONTAINER_NAME = "RobRush_PlayerESP"
 	local FILL_TRANSPARENCY = 0.7
 	local OUTLINE_TRANSPARENCY = 0
@@ -211,11 +213,21 @@ return function(services)
 		}
 	end
 
-	local function resolvePlayerWeapon(character)
-		if not character then
-			return nil
+	local function resolvePlayerWeaponSprite(player, character)
+		local candidates = {
+			player and player:GetAttribute(PRIMARY_WEAPON_ATTRIBUTE) or nil,
+			character and character:GetAttribute(WEAPON_ATTRIBUTE) or nil,
+			player and player:GetAttribute(SECONDARY_WEAPON_ATTRIBUTE) or nil,
+		}
+
+		for _, weaponId in ipairs(candidates) do
+			local sprite = resolveWeaponSprite(weaponId)
+			if sprite then
+				return sprite
+			end
 		end
-		return character:GetAttribute(WEAPON_ATTRIBUTE)
+
+		return nil
 	end
 
 	local function updateWeaponDisplay(player, character)
@@ -224,8 +236,7 @@ return function(services)
 			return
 		end
 
-		local weaponId = resolvePlayerWeapon(character)
-		local sprite = resolveWeaponSprite(weaponId)
+		local sprite = resolvePlayerWeaponSprite(player, character)
 		if sprite then
 			entry.weaponIcon.Image = sprite.image
 			entry.weaponIcon.ImageRectOffset = sprite.rectOffset
@@ -239,11 +250,17 @@ return function(services)
 
 	local function bindCharacterWeapon(player, character)
 		clearWeaponConnections(player)
-		if not character then
+		if not player or not character then
 			return
 		end
 
 		weaponConnections[player] = {
+			player:GetAttributeChangedSignal(PRIMARY_WEAPON_ATTRIBUTE):Connect(function()
+				updateWeaponDisplay(player, character)
+			end),
+			player:GetAttributeChangedSignal(SECONDARY_WEAPON_ATTRIBUTE):Connect(function()
+				updateWeaponDisplay(player, character)
+			end),
 			character:GetAttributeChangedSignal(WEAPON_ATTRIBUTE):Connect(function()
 				updateWeaponDisplay(player, character)
 			end),

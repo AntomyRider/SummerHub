@@ -2,10 +2,11 @@ return function(services)
 	-- Constants.
 	local GUI_NAME = "RobRush_TargetHUD"
 	local HIDE_DELAY = 3.5
-	local CARD_WIDTH = 220
-	local CARD_HEIGHT = 56
-	local SLOT_GAP = 12
-	local FALLBACK_BOTTOM_OFFSET = 110
+	local CARD_WIDTH = 300
+	local CARD_HEIGHT = 78
+	local ARMOR_GAP = 14
+	local FALLBACK_LEFT_OFFSET = 24
+	local FALLBACK_BOTTOM_OFFSET = 135
 
 	-- State.
 	local TargetHud = {}
@@ -16,7 +17,7 @@ return function(services)
 	local nameLabel = nil
 	local hpFill = nil
 	local hpLabel = nil
-	local quickSlotsPanel = nil
+	local armorAnchor = nil
 	local currentTarget = nil
 	local healthConnections = {}
 	local playerRemovingConn = nil
@@ -62,35 +63,126 @@ return function(services)
 		hpLabel.Text = tostring(math.floor(health + 0.5)) .. " HP"
 	end
 
-	local function resolveQuickSlotsPanel()
-		if quickSlotsPanel and quickSlotsPanel.Parent then
-			return quickSlotsPanel
+	local function isGuiVisible(obj)
+		local cur = obj
+		while cur and cur:IsA("GuiBase2d") do
+			if cur:IsA("ScreenGui") then
+				return cur.Enabled
+			end
+			if cur:IsA("GuiObject") and not cur.Visible then
+				return false
+			end
+			cur = cur.Parent
+		end
+		return true
+	end
+
+	local function pickTopmostMatch(roots, keywords, minY, preferWide)
+		local best = nil
+		local bestY = math.huge
+		local bestWide = false
+
+		for _, root in ipairs(roots) do
+			for _, desc in ipairs(root:GetDescendants()) do
+				if desc:IsA("GuiObject") and desc.AbsoluteSize.X > 0 and desc.AbsoluteSize.Y > 0 and isGuiVisible(desc) then
+					local posY = desc.AbsolutePosition.Y
+					if not minY or posY >= minY then
+						local lowered = string.lower(desc.Name)
+						local matched = false
+						for _, kw in ipairs(keywords) do
+							if string.find(lowered, kw, 1, true) then
+								matched = true
+								break
+							end
+						end
+
+						if matched then
+							local isWide = desc.AbsoluteSize.X >= 60
+							if not preferWide or isWide or not bestWide then
+								if (preferWide and isWide and not bestWide) or posY < bestY then
+									best = desc
+									bestY = posY
+									bestWide = isWide
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		return best
+	end
+
+	local function resolveArmorAnchor()
+		if armorAnchor and armorAnchor.Parent and isGuiVisible(armorAnchor) and armorAnchor.AbsoluteSize.Y > 0 then
+			return armorAnchor
 		end
 
 		local playerGui = localPlayer and localPlayer:FindFirstChild("PlayerGui") or nil
-		local rrHud = playerGui and playerGui:FindFirstChild("RRHud") or nil
-		local panel = rrHud and rrHud:FindFirstChild("QuickSlotsPanel", true) or nil
-		if panel and panel:IsA("GuiObject") then
-			quickSlotsPanel = panel
-			return panel
+		if not playerGui then
+			return nil
+		end
+
+		local rrHud = playerGui:FindFirstChild("RRHud")
+		local roots = {}
+		if rrHud then
+			table.insert(roots, rrHud)
+		end
+		for _, child in ipairs(playerGui:GetChildren()) do
+			if child:IsA("ScreenGui") and child ~= rrHud and child.Name ~= GUI_NAME then
+				table.insert(roots, child)
+			end
+		end
+
+		local armorKeywords = { "armor", "armour", "vest", "shield" }
+		local match = pickTopmostMatch(roots, armorKeywords, nil, true)
+		if match then
+			armorAnchor = match
+			return match
+		end
+
+		if rrHud then
+			local camera = services.Workspace.CurrentCamera
+			local viewportY = camera and camera.ViewportSize.Y or 1080
+			local hpKeywords = { "hpbar", "health", "vitals", "hp" }
+			local hpMatch = pickTopmostMatch({ rrHud }, hpKeywords, viewportY * 0.5, true)
+			if hpMatch then
+				armorAnchor = hpMatch
+				return hpMatch
+			end
 		end
 
 		return nil
 	end
 
-	-- Anchor the card directly above the player's QuickSlotsPanel when visible.
+	-- Anchor the card directly above the player's armor bar when visible.
 	local function updateCardPosition()
 		if not card then
 			return
 		end
 
-		local panel = resolveQuickSlotsPanel()
-		if panel and panel.Visible and panel.AbsoluteSize.Y > 0 then
-			local centerX = panel.AbsolutePosition.X + panel.AbsoluteSize.X * 0.5
-			local topY = panel.AbsolutePosition.Y - SLOT_GAP
-			card.Position = UDim2.fromOffset(math.floor(centerX + 0.5), math.floor(topY + 0.5))
+		local anchor = resolveArmorAnchor()
+		if anchor and anchor.Visible and anchor.AbsoluteSize.Y > 0 then
+			local camera = services.Workspace.CurrentCamera
+			local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+			local topY = math.max(CARD_HEIGHT + 10, anchor.AbsolutePosition.Y - ARMOR_GAP)
+
+			if anchor.AbsolutePosition.X < viewport.X * 0.35 then
+				card.AnchorPoint = Vector2.new(0, 1)
+				card.Position = UDim2.fromOffset(math.floor(anchor.AbsolutePosition.X + 0.5), math.floor(topY + 0.5))
+			else
+				card.AnchorPoint = Vector2.new(0.5, 1)
+				local centerX = math.clamp(
+					anchor.AbsolutePosition.X + anchor.AbsoluteSize.X * 0.5,
+					CARD_WIDTH * 0.5 + 12,
+					viewport.X - CARD_WIDTH * 0.5 - 12
+				)
+				card.Position = UDim2.fromOffset(math.floor(centerX + 0.5), math.floor(topY + 0.5))
+			end
 		else
-			card.Position = UDim2.new(0.5, 0, 1, -FALLBACK_BOTTOM_OFFSET)
+			card.AnchorPoint = Vector2.new(0, 1)
+			card.Position = UDim2.new(0, FALLBACK_LEFT_OFFSET, 1, -FALLBACK_BOTTOM_OFFSET)
 		end
 	end
 
@@ -115,8 +207,8 @@ return function(services)
 		card = Instance.new("Frame")
 		card.Name = "TargetCard"
 		card.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
-		card.AnchorPoint = Vector2.new(0.5, 1)
-		card.Position = UDim2.new(0.5, 0, 1, -FALLBACK_BOTTOM_OFFSET)
+		card.AnchorPoint = Vector2.new(0, 1)
+		card.Position = UDim2.new(0, FALLBACK_LEFT_OFFSET, 1, -FALLBACK_BOTTOM_OFFSET)
 		card.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 		card.BackgroundTransparency = 0.2
 		card.BorderSizePixel = 0
@@ -124,7 +216,7 @@ return function(services)
 		card.Parent = screenGui
 
 		local cardCorner = Instance.new("UICorner")
-		cardCorner.CornerRadius = UDim.new(0, 10)
+		cardCorner.CornerRadius = UDim.new(0, 12)
 		cardCorner.Parent = card
 
 		local cardStroke = Instance.new("UIStroke")
@@ -135,8 +227,8 @@ return function(services)
 
 		thumbnail = Instance.new("ImageLabel")
 		thumbnail.Name = "Thumbnail"
-		thumbnail.Size = UDim2.fromOffset(44, 44)
-		thumbnail.Position = UDim2.fromOffset(6, 6)
+		thumbnail.Size = UDim2.fromOffset(62, 62)
+		thumbnail.Position = UDim2.fromOffset(8, 8)
 		thumbnail.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
 		thumbnail.BackgroundTransparency = 0.25
 		thumbnail.BorderSizePixel = 0
@@ -145,16 +237,16 @@ return function(services)
 		thumbnail.Parent = card
 
 		local thumbCorner = Instance.new("UICorner")
-		thumbCorner.CornerRadius = UDim.new(0, 8)
+		thumbCorner.CornerRadius = UDim.new(0, 10)
 		thumbCorner.Parent = thumbnail
 
 		nameLabel = Instance.new("TextLabel")
 		nameLabel.Name = "NameLabel"
-		nameLabel.Position = UDim2.fromOffset(58, 7)
-		nameLabel.Size = UDim2.new(1, -66, 0, 18)
+		nameLabel.Position = UDim2.fromOffset(80, 10)
+		nameLabel.Size = UDim2.new(1, -92, 0, 24)
 		nameLabel.BackgroundTransparency = 1
 		nameLabel.Font = Enum.Font.GothamBold
-		nameLabel.TextSize = 13
+		nameLabel.TextSize = 17
 		nameLabel.TextColor3 = Color3.fromRGB(245, 245, 250)
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -163,14 +255,14 @@ return function(services)
 
 		local hpTrack = Instance.new("Frame")
 		hpTrack.Name = "HealthTrack"
-		hpTrack.Position = UDim2.fromOffset(58, 34)
-		hpTrack.Size = UDim2.fromOffset(108, 8)
+		hpTrack.Position = UDim2.fromOffset(80, 46)
+		hpTrack.Size = UDim2.fromOffset(146, 12)
 		hpTrack.BackgroundColor3 = Color3.fromRGB(35, 35, 44)
 		hpTrack.BorderSizePixel = 0
 		hpTrack.Parent = card
 
 		local trackCorner = Instance.new("UICorner")
-		trackCorner.CornerRadius = UDim.new(0, 4)
+		trackCorner.CornerRadius = UDim.new(0, 6)
 		trackCorner.Parent = hpTrack
 
 		hpFill = Instance.new("Frame")
@@ -181,16 +273,16 @@ return function(services)
 		hpFill.Parent = hpTrack
 
 		local fillCorner = Instance.new("UICorner")
-		fillCorner.CornerRadius = UDim.new(0, 4)
+		fillCorner.CornerRadius = UDim.new(0, 6)
 		fillCorner.Parent = hpFill
 
 		hpLabel = Instance.new("TextLabel")
 		hpLabel.Name = "HealthLabel"
-		hpLabel.Position = UDim2.fromOffset(170, 30)
-		hpLabel.Size = UDim2.fromOffset(44, 16)
+		hpLabel.Position = UDim2.fromOffset(232, 41)
+		hpLabel.Size = UDim2.fromOffset(58, 22)
 		hpLabel.BackgroundTransparency = 1
-		hpLabel.Font = Enum.Font.GothamMedium
-		hpLabel.TextSize = 11
+		hpLabel.Font = Enum.Font.GothamBold
+		hpLabel.TextSize = 14
 		hpLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
 		hpLabel.TextXAlignment = Enum.TextXAlignment.Right
 		hpLabel.Text = "100 HP"
@@ -375,7 +467,7 @@ return function(services)
 		nameLabel = nil
 		hpFill = nil
 		hpLabel = nil
-		quickSlotsPanel = nil
+		armorAnchor = nil
 	end
 
 	---Toggle Target HUD state.
