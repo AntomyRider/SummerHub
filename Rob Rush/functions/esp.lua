@@ -1,10 +1,11 @@
 return function(services)
 	-- Constants.
 	local ROLE_ATTRIBUTE = "RRRole"
+	local WEAPON_ATTRIBUTE = "Weapon"
 	local CONTAINER_NAME = "RobRush_PlayerESP"
 	local FILL_TRANSPARENCY = 0.7
 	local OUTLINE_TRANSPARENCY = 0
-	local BILLBOARD_OFFSET = Vector3.new(0, 2.6, 0)
+	local BILLBOARD_OFFSET = Vector3.new(0, 2.9, 0)
 	local TEAM_COLORS = {
 		Police = {
 			fill = Color3.fromRGB(40, 130, 255),
@@ -27,6 +28,7 @@ return function(services)
 	local connections = {}
 	local playerConnections = {}
 	local healthConnections = {}
+	local weaponConnections = {}
 
 	local localPlayer = services.getPlayer()
 
@@ -88,6 +90,17 @@ return function(services)
 		healthConnections[player] = nil
 	end
 
+	local function clearWeaponConnections(player)
+		local list = weaponConnections[player]
+		if not list then
+			return
+		end
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		weaponConnections[player] = nil
+	end
+
 	local function removeHighlight(player)
 		local hl = highlights[player]
 		if hl then
@@ -105,6 +118,7 @@ return function(services)
 			billboards[player] = nil
 		end
 		clearHealthConnections(player)
+		clearWeaponConnections(player)
 	end
 
 	local function ensureContainer()
@@ -168,6 +182,76 @@ return function(services)
 		updateHealthDisplay(player, humanoid)
 	end
 
+	local function resolveWeaponSprite(weaponId)
+		if type(weaponId) ~= "string" or weaponId == "" then
+			return nil
+		end
+
+		local config = services.getWeaponConfig and services.getWeaponConfig() or nil
+		local cfg = config and config[weaponId] or nil
+		if type(cfg) ~= "table" or cfg.kind ~= "gun" then
+			return nil
+		end
+
+		local loot = services.getLoot and services.getLoot() or nil
+		local item = loot and loot.ITEMS and loot.ITEMS[weaponId] or nil
+		if type(item) ~= "table" or type(item.rect) ~= "table" then
+			return nil
+		end
+
+		local image = item.sheet or loot.ICONS
+		if type(image) ~= "string" or image == "" then
+			return nil
+		end
+
+		return {
+			image = image,
+			rectOffset = Vector2.new(item.rect[1], item.rect[2]),
+			rectSize = Vector2.new(item.rect[3], item.rect[4]),
+		}
+	end
+
+	local function resolvePlayerWeapon(character)
+		if not character then
+			return nil
+		end
+		return character:GetAttribute(WEAPON_ATTRIBUTE)
+	end
+
+	local function updateWeaponDisplay(player, character)
+		local entry = billboards[player]
+		if not entry or not entry.weaponIcon then
+			return
+		end
+
+		local weaponId = resolvePlayerWeapon(character)
+		local sprite = resolveWeaponSprite(weaponId)
+		if sprite then
+			entry.weaponIcon.Image = sprite.image
+			entry.weaponIcon.ImageRectOffset = sprite.rectOffset
+			entry.weaponIcon.ImageRectSize = sprite.rectSize
+			entry.weaponIcon.Visible = true
+		else
+			entry.weaponIcon.Image = ""
+			entry.weaponIcon.Visible = false
+		end
+	end
+
+	local function bindCharacterWeapon(player, character)
+		clearWeaponConnections(player)
+		if not character then
+			return
+		end
+
+		weaponConnections[player] = {
+			character:GetAttributeChangedSignal(WEAPON_ATTRIBUTE):Connect(function()
+				updateWeaponDisplay(player, character)
+			end),
+		}
+
+		updateWeaponDisplay(player, character)
+	end
+
 	local function applyBillboard(player, character, colors)
 		local adornee = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
 		if not adornee then
@@ -179,7 +263,7 @@ return function(services)
 		if not entry or not entry.gui or not entry.gui.Parent then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = player.Name .. "_Tag"
-			gui.Size = UDim2.fromOffset(120, 28)
+			gui.Size = UDim2.fromOffset(120, 56)
 			gui.StudsOffset = BILLBOARD_OFFSET
 			gui.AlwaysOnTop = true
 			gui.ResetOnSpawn = false
@@ -244,11 +328,22 @@ return function(services)
 			hpLabel.Text = "100"
 			hpLabel.Parent = hpRow
 
+			local weaponIcon = Instance.new("ImageLabel")
+			weaponIcon.Name = "WeaponIcon"
+			weaponIcon.AnchorPoint = Vector2.new(0.5, 0)
+			weaponIcon.Position = UDim2.new(0.5, 0, 0, 29)
+			weaponIcon.Size = UDim2.fromOffset(66, 24)
+			weaponIcon.BackgroundTransparency = 1
+			weaponIcon.ScaleType = Enum.ScaleType.Fit
+			weaponIcon.Visible = false
+			weaponIcon.Parent = gui
+
 			entry = {
 				gui = gui,
 				nameLabel = nameLabel,
 				hpFill = hpFill,
 				hpLabel = hpLabel,
+				weaponIcon = weaponIcon,
 			}
 			billboards[player] = entry
 		end
@@ -259,6 +354,7 @@ return function(services)
 		entry.nameLabel.TextColor3 = colors.text
 
 		bindHumanoidHealth(player, character)
+		bindCharacterWeapon(player, character)
 	end
 
 	local function applyHighlight(player)
@@ -383,6 +479,10 @@ return function(services)
 
 		for player in pairs(healthConnections) do
 			clearHealthConnections(player)
+		end
+
+		for player in pairs(weaponConnections) do
+			clearWeaponConnections(player)
 		end
 
 		for player in pairs(highlights) do

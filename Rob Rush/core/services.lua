@@ -31,6 +31,7 @@ local Services = {
 
 local gunFeelCache = nil
 local weaponConfigCache = nil
+local lootCache = nil
 local combatRemoteCache = nil
 local carHitCache = nil
 local computeShotHooks = {}
@@ -72,6 +73,27 @@ function Services.getWeaponConfig()
 	local ok, mod = pcall(require, configModule)
 	if ok and type(mod) == "table" then
 		weaponConfigCache = mod
+		return mod
+	end
+
+	return nil
+end
+
+---Return the RobRushCharacter.Loot module table if available.
+function Services.getLoot()
+	if lootCache then
+		return lootCache
+	end
+
+	local charFolder = replicatedStorage:WaitForChild("RobRushCharacter", 10)
+	local lootModule = charFolder and charFolder:WaitForChild("Loot", 10) or nil
+	if not lootModule or not lootModule:IsA("ModuleScript") then
+		return nil
+	end
+
+	local ok, mod = pcall(require, lootModule)
+	if ok and type(mod) == "table" then
+		lootCache = mod
 		return mod
 	end
 
