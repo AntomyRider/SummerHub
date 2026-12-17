@@ -116,6 +116,17 @@ return function(window, aimbot, aura, targetHud)
 		end,
 	})
 
+	local auraPriority = auraSection:addDropdown("auraPriority", {
+		title = "Aura Priority",
+		values = { "Lowest HP", "Closest" },
+		default = "Lowest HP",
+		callback = function(selected)
+			if aura and type(aura.setPriority) == "function" and selected ~= nil then
+				aura.setPriority(tostring(selected))
+			end
+		end,
+	})
+
 	return {
 		tab = aimbotTab,
 		sections = {
@@ -131,6 +142,7 @@ return function(window, aimbot, aura, targetHud)
 			fovRadius = fovRadius,
 			auraShooting = auraShooting,
 			auraRange = auraRange,
+			auraPriority = auraPriority,
 		},
 	}
 end

@@ -1,12 +1,36 @@
 return function(services, tracers)
 	-- Constants.
-	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
-	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
+	local HEAD_CANDIDATES = {
+		"Head",
+		"UpperTorso",
+		"Torso",
+		"LowerTorso",
+		"RightUpperArm",
+		"LeftUpperArm",
+		"RightLowerArm",
+		"LeftLowerArm",
+		"RightUpperLeg",
+		"LeftUpperLeg",
+	}
+	local BODY_CANDIDATES = {
+		"UpperTorso",
+		"Torso",
+		"LowerTorso",
+		"Head",
+		"RightUpperArm",
+		"LeftUpperArm",
+		"RightUpperLeg",
+		"LeftUpperLeg",
+		"RightLowerArm",
+		"LeftLowerArm",
+	}
+	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
 
 	-- State.
 	local Aura = {}
 	local enabled = false
 	local targetPart = "Head"
+	local priorityMode = "Lowest HP"
 	local range = 80
 	local heartbeatConn = nil
 	local lastShotAt = 0
@@ -28,42 +52,53 @@ return function(services, tracers)
 		return true
 	end
 
-	-- Match GunFeel.cast and CarHit so targets inside cars are shootable through glass.
-	local function isVisible(origin, part, character)
+	-- Match GunFeel.cast and CarHit while skipping non-solid/transparent obstacles (hard wall check).
+	local function isVisible(origin, targetPos, part, character)
 		local filter = {}
 		local localChar = services.getCharacter(localPlayer)
 		if localChar then
 			table.insert(filter, localChar)
+		end
+		for _, folderName in ipairs(FX_FOLDERS) do
+			local folder = services.Workspace:FindFirstChild(folderName)
+			if folder then
+				table.insert(filter, folder)
+			end
 		end
 
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = filter
 
-		local direction = part.Position - origin
+		local direction = targetPos - origin
 		local dist = direction.Magnitude
 		if dist <= 0.001 then
-			return true, nil, part.Position, part
+			return true, nil, targetPos, part
 		end
 		local unitDir = direction.Unit
 		local carHit = services.getCarHit()
 
-		for _ = 1, 8 do
+		for _ = 1, 16 do
 			local result = services.Workspace:Raycast(origin, direction, params)
 			if not result then
-				return true, nil, part.Position, part
+				return true, nil, targetPos, part
 			end
-			if result.Instance and result.Instance.Name == "HumanoidRootPart" then
-				table.insert(filter, result.Instance)
+
+			local hitInst = result.Instance
+			if not hitInst then
+				return true, nil, targetPos, part
+			end
+			if hitInst:IsDescendantOf(character) then
+				return true, nil, targetPos, part
+			end
+			if hitInst.Name == "HumanoidRootPart" then
+				table.insert(filter, hitInst)
 				params.FilterDescendantsInstances = filter
 				continue
 			end
-			if result.Instance and result.Instance:IsDescendantOf(character) then
-				return true, nil, part.Position, part
-			end
 
-			if carHit and result.Instance then
-				local okCar, car, info = pcall(carHit.carOf, result.Instance)
+			if carHit then
+				local okCar, car, info = pcall(carHit.carOf, hitInst)
 				if okCar and car and car:FindFirstChild("Chassis") then
 					local chassisCF = car.Chassis.CFrame
 					local localOrigin = chassisCF:PointToObjectSpace(origin)
@@ -92,6 +127,19 @@ return function(services, tracers)
 				end
 			end
 
+			local accessory = hitInst:FindFirstAncestorOfClass("Accessory")
+			if accessory then
+				table.insert(filter, accessory)
+				params.FilterDescendantsInstances = filter
+				continue
+			end
+
+			if hitInst:IsA("BasePart") and (not hitInst.CanCollide or hitInst.Transparency >= 0.85 or not hitInst.CanQuery) then
+				table.insert(filter, hitInst)
+				params.FilterDescendantsInstances = filter
+				continue
+			end
+
 			return false, nil, nil, nil
 		end
 
@@ -106,10 +154,17 @@ return function(services, tracers)
 		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
 		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
-			if part then
-				local visible, carHitData, hitPos, hitInst = isVisible(origin, part, character)
+			if part and part:IsA("BasePart") then
+				local visible, carHitData, hitPos, hitInst = isVisible(origin, part.Position, part, character)
 				if visible then
 					return part, carHitData, hitPos, hitInst
+				end
+				if part.Name == "Head" then
+					local topPos = part.Position + Vector3.new(0, part.Size.Y * 0.35, 0)
+					local topVisible, topCarHit, topHitPos, topHitInst = isVisible(origin, topPos, part, character)
+					if topVisible then
+						return part, topCarHit, topHitPos, topHitInst
+					end
 				end
 			end
 		end
@@ -117,12 +172,41 @@ return function(services, tracers)
 		return nil, nil, nil, nil
 	end
 
-	local function findTarget(origin)
+	local function buildOrigins(localChar)
+		local localHead = localChar:FindFirstChild("Head")
+		local hrp = localChar:FindFirstChild("HumanoidRootPart")
+		local baseOrigin = (localHead and localHead.Position)
+			or (hrp and hrp.Position + Vector3.new(0, 1.5, 0))
+		if not baseOrigin then
+			return nil
+		end
+
+		local right = hrp and hrp.CFrame.RightVector or Vector3.new(1, 0, 0)
+		return {
+			baseOrigin,
+			baseOrigin + right * 1.4,
+			baseOrigin - right * 1.4,
+			baseOrigin + Vector3.new(0, 0.9, 0),
+		}
+	end
+
+	local function isBetterTarget(candidate, currentBest)
+		if not currentBest then
+			return true
+		end
+		if priorityMode == "Lowest HP" then
+			if candidate.health ~= currentBest.health then
+				return candidate.health < currentBest.health
+			end
+		end
+		return candidate.distance < currentBest.distance
+	end
+
+	local function findTarget(origins)
+		local baseOrigin = origins[1]
 		local localIsPolice = services.getPlayerRole(localPlayer) == "Police"
 		local bestStanding = nil
-		local bestStandingDist = range
 		local bestDowned = nil
-		local bestDownedDist = range
 
 		for _, player in ipairs(services.getPlayers()) do
 			if isValidTeamTarget(player) then
@@ -131,32 +215,32 @@ return function(services, tracers)
 				local health = humanoid and humanoid.Health or 0
 				local isDowned = health > 0 and services.isPlayerDowned(player) or false
 				if health > 0 and not (localIsPolice and isDowned) then
-					local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
-					if part then
-						local dist = (part.Position - origin).Magnitude
-						if dist <= range then
-							if not isDowned then
-								if dist <= bestStandingDist then
-									bestStandingDist = dist
-									bestStanding = {
+					local anchor = character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")
+					if anchor and (anchor.Position - baseOrigin).Magnitude <= range + 4 then
+						for _, origin in ipairs(origins) do
+							local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
+							if part then
+								local dist = (part.Position - origin).Magnitude
+								if dist <= range then
+									local candidate = {
 										player = player,
 										part = part,
+										origin = origin,
 										carHit = carHitData,
 										hitPos = hitPos or part.Position,
 										hitInst = hitInst or part,
 										distance = dist,
+										health = health,
 									}
+									if not isDowned then
+										if isBetterTarget(candidate, bestStanding) then
+											bestStanding = candidate
+										end
+									elseif isBetterTarget(candidate, bestDowned) then
+										bestDowned = candidate
+									end
+									break
 								end
-							elseif dist <= bestDownedDist then
-								bestDownedDist = dist
-								bestDowned = {
-									player = player,
-									part = part,
-									carHit = carHitData,
-									hitPos = hitPos or part.Position,
-									hitInst = hitInst or part,
-									distance = dist,
-								}
 							end
 						end
 					end
@@ -203,25 +287,23 @@ return function(services, tracers)
 			return
 		end
 
-		local localHead = localChar:FindFirstChild("Head")
-		local hrp = localChar:FindFirstChild("HumanoidRootPart")
-		local origin = (localHead and localHead.Position)
-			or (hrp and hrp.Position + Vector3.new(0, 1.5, 0))
-		if not origin then
+		local origins = buildOrigins(localChar)
+		if not origins then
 			return
 		end
 
-		local target = findTarget(origin)
+		local target = findTarget(origins)
 		if not target then
 			return
 		end
 
-		lastShotAt = now
+		lastShotAt = (lastShotAt == 0) and now or math.max(lastShotAt + cd, now - cd)
 
 		if target.player and type(services.notifyShotTarget) == "function" then
 			services.notifyShotTarget(target.player)
 		end
 
+		local shootOrigin = target.origin
 		local pellets = cfg.pellets or 1
 		if pellets > 1 then
 			local hitPositions = {}
@@ -232,13 +314,13 @@ return function(services, tracers)
 				hitParts[i] = target.hitInst
 				carHits[i] = target.carHit or false
 			end
-			combatRemote:FireServer("shoot", origin, hitPositions, hitParts, carHits)
+			combatRemote:FireServer("shoot", shootOrigin, hitPositions, hitParts, carHits)
 		else
-			combatRemote:FireServer("shoot", origin, target.hitPos, target.hitInst, target.carHit)
+			combatRemote:FireServer("shoot", shootOrigin, target.hitPos, target.hitInst, target.carHit)
 		end
 
 		if tracers and type(tracers.draw) == "function" then
-			tracers.draw(target.hitPos, origin)
+			tracers.draw(target.hitPos, shootOrigin)
 		end
 	end
 
@@ -291,6 +373,15 @@ return function(services, tracers)
 			targetPart = "Body"
 		else
 			targetPart = "Head"
+		end
+	end
+
+	---Set Aura target selection priority ("Lowest HP" or "Closest").
+	function Aura.setPriority(mode)
+		if mode == "Closest" then
+			priorityMode = "Closest"
+		else
+			priorityMode = "Lowest HP"
 		end
 	end
 

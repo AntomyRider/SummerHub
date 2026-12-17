@@ -12,8 +12,31 @@ return function(services)
 
 	local localPlayer = services.getPlayer()
 
-	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
-	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
+	local HEAD_CANDIDATES = {
+		"Head",
+		"UpperTorso",
+		"Torso",
+		"LowerTorso",
+		"RightUpperArm",
+		"LeftUpperArm",
+		"RightLowerArm",
+		"LeftLowerArm",
+		"RightUpperLeg",
+		"LeftUpperLeg",
+	}
+	local BODY_CANDIDATES = {
+		"UpperTorso",
+		"Torso",
+		"LowerTorso",
+		"Head",
+		"RightUpperArm",
+		"LeftUpperArm",
+		"RightUpperLeg",
+		"LeftUpperLeg",
+		"RightLowerArm",
+		"LeftLowerArm",
+	}
+	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
 
 	-- Police skips Police and Civilian; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
@@ -30,19 +53,25 @@ return function(services)
 		return true
 	end
 
-	-- Match GunFeel.cast and CarHit so targets inside cars are shootable through glass.
-	local function isVisible(origin, part, character)
+	-- Match GunFeel.cast and CarHit while skipping non-solid/transparent obstacles (hard wall check).
+	local function isVisible(origin, targetPos, character)
 		local filter = {}
 		local localChar = services.getCharacter(localPlayer)
 		if localChar then
 			table.insert(filter, localChar)
+		end
+		for _, folderName in ipairs(FX_FOLDERS) do
+			local folder = services.Workspace:FindFirstChild(folderName)
+			if folder then
+				table.insert(filter, folder)
+			end
 		end
 
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = filter
 
-		local direction = part.Position - origin
+		local direction = targetPos - origin
 		local dist = direction.Magnitude
 		if dist <= 0.001 then
 			return true
@@ -50,22 +79,27 @@ return function(services)
 		local unitDir = direction.Unit
 		local carHit = services.getCarHit()
 
-		for _ = 1, 8 do
+		for _ = 1, 16 do
 			local result = services.Workspace:Raycast(origin, direction, params)
 			if not result then
 				return true
 			end
-			if result.Instance and result.Instance.Name == "HumanoidRootPart" then
-				table.insert(filter, result.Instance)
+
+			local hitInst = result.Instance
+			if not hitInst then
+				return true
+			end
+			if hitInst:IsDescendantOf(character) then
+				return true
+			end
+			if hitInst.Name == "HumanoidRootPart" then
+				table.insert(filter, hitInst)
 				params.FilterDescendantsInstances = filter
 				continue
 			end
-			if result.Instance and result.Instance:IsDescendantOf(character) then
-				return true
-			end
 
-			if carHit and result.Instance then
-				local okCar, car, info = pcall(carHit.carOf, result.Instance)
+			if carHit then
+				local okCar, car, info = pcall(carHit.carOf, hitInst)
 				if okCar and car and car:FindFirstChild("Chassis") then
 					local chassisCF = car.Chassis.CFrame
 					local localOrigin = chassisCF:PointToObjectSpace(origin)
@@ -94,37 +128,49 @@ return function(services)
 				end
 			end
 
+			local accessory = hitInst:FindFirstAncestorOfClass("Accessory")
+			if accessory then
+				table.insert(filter, accessory)
+				params.FilterDescendantsInstances = filter
+				continue
+			end
+
+			if hitInst:IsA("BasePart") and (not hitInst.CanCollide or hitInst.Transparency >= 0.85 or not hitInst.CanQuery) then
+				table.insert(filter, hitInst)
+				params.FilterDescendantsInstances = filter
+				continue
+			end
+
 			return false
 		end
 
 		return false
 	end
 
-	-- Prefer visible primary limb, falling back to other visible limbs if occluded.
+	-- Prefer visible primary limb with head-top peek point; hard wall check blocks occluded targets.
 	local function resolveBestPart(character, origin)
 		if not character then
-			return nil
+			return nil, nil
 		end
 
 		local candidates = (targetPart == "Head") and HEAD_CANDIDATES or BODY_CANDIDATES
-		local firstExisting = nil
 
 		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
-			if part then
-				if not firstExisting then
-					firstExisting = part
+			if part and part:IsA("BasePart") then
+				if isVisible(origin, part.Position, character) then
+					return part, part.Position
 				end
-				if isVisible(origin, part, character) then
-					return part
+				if part.Name == "Head" then
+					local topPos = part.Position + Vector3.new(0, part.Size.Y * 0.35, 0)
+					if isVisible(origin, topPos, character) then
+						return part, topPos
+					end
 				end
 			end
 		end
 
-		if not wallCheck then
-			return firstExisting
-		end
-		return nil
+		return nil, nil
 	end
 
 	local function ensureFovCircle()
@@ -199,7 +245,7 @@ return function(services)
 	end
 
 	---Find the closest valid target inside the FOV circle, preferring standing targets (HP > 1).
-	function Aimbot.getClosestTarget()
+	function Aimbot.getClosestTarget(originOverride)
 		local camera = services.Workspace.CurrentCamera
 		if not camera then
 			return nil
@@ -207,7 +253,7 @@ return function(services)
 
 		local viewport = camera.ViewportSize
 		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
-		local camPos = camera.CFrame.Position
+		local checkOrigin = originOverride or camera.CFrame.Position
 
 		local localIsPolice = services.getPlayerRole(localPlayer) == "Police"
 		local bestStanding = nil
@@ -222,9 +268,10 @@ return function(services)
 				local health = humanoid and humanoid.Health or 0
 				local isDowned = health > 0 and services.isPlayerDowned(player) or false
 				if health > 0 and not (localIsPolice and isDowned) then
-					local part = resolveBestPart(character, camPos)
+					local part, hitPos = resolveBestPart(character, checkOrigin)
 					if part then
-						local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+						local aimPos = hitPos or part.Position
+						local screenPos, onScreen = camera:WorldToViewportPoint(aimPos)
 						if onScreen and screenPos.Z > 0 then
 							local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
 							if dist <= fovRadius then
@@ -234,6 +281,7 @@ return function(services)
 										bestStanding = {
 											player = player,
 											part = part,
+											hitPos = aimPos,
 											distance = dist,
 										}
 									end
@@ -242,6 +290,7 @@ return function(services)
 									bestDowned = {
 										player = player,
 										part = part,
+										hitPos = aimPos,
 										distance = dist,
 									}
 								end
@@ -270,10 +319,11 @@ return function(services)
 					return
 				end
 
-				local target = Aimbot.getClosestTarget()
+				local originOverride = typeof(args[4]) == "CFrame" and args[4].Position or nil
+				local target = Aimbot.getClosestTarget(originOverride)
 				args._aimbotTarget = target
 				if target and typeof(args[4]) == "CFrame" then
-					args[4] = CFrame.lookAt(args[4].Position, target.part.Position)
+					args[4] = CFrame.lookAt(args[4].Position, target.hitPos or target.part.Position)
 				end
 			end,
 			after = function(shot, args)
@@ -286,7 +336,8 @@ return function(services)
 					services.notifyShotTarget(target.player)
 				end
 
-				local delta = target.part.Position - shot.origin
+				local aimPos = target.hitPos or target.part.Position
+				local delta = aimPos - shot.origin
 				if delta.Magnitude <= 0.001 then
 					return
 				end
@@ -360,9 +411,9 @@ return function(services)
 		syncRenderLoop()
 	end
 
-	---Toggle wall visibility check.
-	function Aimbot.setWallCheck(state)
-		wallCheck = state == true
+	---Wall check is enforced hard-on for reliable visibility checks.
+	function Aimbot.setWallCheck(_)
+		wallCheck = true
 	end
 
 	---Clean up all hooks and Drawing objects.
