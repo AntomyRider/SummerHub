@@ -12,30 +12,8 @@ return function(services)
 
 	local localPlayer = services.getPlayer()
 
-	local HEAD_CANDIDATES = {
-		"Head",
-		"UpperTorso",
-		"Torso",
-		"LowerTorso",
-		"RightUpperArm",
-		"LeftUpperArm",
-		"RightLowerArm",
-		"LeftLowerArm",
-		"RightUpperLeg",
-		"LeftUpperLeg",
-	}
-	local BODY_CANDIDATES = {
-		"UpperTorso",
-		"Torso",
-		"LowerTorso",
-		"Head",
-		"RightUpperArm",
-		"LeftUpperArm",
-		"RightUpperLeg",
-		"LeftUpperLeg",
-		"RightLowerArm",
-		"LeftLowerArm",
-	}
+	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
+	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
 
 	-- Police skips Police and Civilian; Criminal has no team exclusions.
@@ -135,19 +113,13 @@ return function(services)
 				continue
 			end
 
-			if hitInst:IsA("BasePart") and (not hitInst.CanCollide or hitInst.Transparency >= 0.85 or not hitInst.CanQuery) then
-				table.insert(filter, hitInst)
-				params.FilterDescendantsInstances = filter
-				continue
-			end
-
 			return false
 		end
 
 		return false
 	end
 
-	-- Prefer visible primary limb with head-top peek point; hard wall check blocks occluded targets.
+	-- Prefer visible primary limb; hard wall check blocks occluded targets.
 	local function resolveBestPart(character, origin)
 		if not character then
 			return nil, nil
@@ -157,16 +129,8 @@ return function(services)
 
 		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
-			if part and part:IsA("BasePart") then
-				if isVisible(origin, part.Position, character) then
-					return part, part.Position
-				end
-				if part.Name == "Head" then
-					local topPos = part.Position + Vector3.new(0, part.Size.Y * 0.35, 0)
-					if isVisible(origin, topPos, character) then
-						return part, topPos
-					end
-				end
+			if part and part:IsA("BasePart") and isVisible(origin, part.Position, character) then
+				return part, part.Position
 			end
 		end
 

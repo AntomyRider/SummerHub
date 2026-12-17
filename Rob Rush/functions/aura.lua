@@ -1,29 +1,7 @@
 return function(services, tracers)
 	-- Constants.
-	local HEAD_CANDIDATES = {
-		"Head",
-		"UpperTorso",
-		"Torso",
-		"LowerTorso",
-		"RightUpperArm",
-		"LeftUpperArm",
-		"RightLowerArm",
-		"LeftLowerArm",
-		"RightUpperLeg",
-		"LeftUpperLeg",
-	}
-	local BODY_CANDIDATES = {
-		"UpperTorso",
-		"Torso",
-		"LowerTorso",
-		"Head",
-		"RightUpperArm",
-		"LeftUpperArm",
-		"RightUpperLeg",
-		"LeftUpperLeg",
-		"RightLowerArm",
-		"LeftLowerArm",
-	}
+	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso" }
+	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
 
 	-- State.
@@ -134,12 +112,6 @@ return function(services, tracers)
 				continue
 			end
 
-			if hitInst:IsA("BasePart") and (not hitInst.CanCollide or hitInst.Transparency >= 0.85 or not hitInst.CanQuery) then
-				table.insert(filter, hitInst)
-				params.FilterDescendantsInstances = filter
-				continue
-			end
-
 			return false, nil, nil, nil
 		end
 
@@ -159,35 +131,10 @@ return function(services, tracers)
 				if visible then
 					return part, carHitData, hitPos, hitInst
 				end
-				if part.Name == "Head" then
-					local topPos = part.Position + Vector3.new(0, part.Size.Y * 0.35, 0)
-					local topVisible, topCarHit, topHitPos, topHitInst = isVisible(origin, topPos, part, character)
-					if topVisible then
-						return part, topCarHit, topHitPos, topHitInst
-					end
-				end
 			end
 		end
 
 		return nil, nil, nil, nil
-	end
-
-	local function buildOrigins(localChar)
-		local localHead = localChar:FindFirstChild("Head")
-		local hrp = localChar:FindFirstChild("HumanoidRootPart")
-		local baseOrigin = (localHead and localHead.Position)
-			or (hrp and hrp.Position + Vector3.new(0, 1.5, 0))
-		if not baseOrigin then
-			return nil
-		end
-
-		local right = hrp and hrp.CFrame.RightVector or Vector3.new(1, 0, 0)
-		return {
-			baseOrigin,
-			baseOrigin + right * 1.4,
-			baseOrigin - right * 1.4,
-			baseOrigin + Vector3.new(0, 0.9, 0),
-		}
 	end
 
 	local function isBetterTarget(candidate, currentBest)
@@ -202,8 +149,7 @@ return function(services, tracers)
 		return candidate.distance < currentBest.distance
 	end
 
-	local function findTarget(origins)
-		local baseOrigin = origins[1]
+	local function findTarget(origin)
 		local localIsPolice = services.getPlayerRole(localPlayer) == "Police"
 		local bestStanding = nil
 		local bestDowned = nil
@@ -216,30 +162,27 @@ return function(services, tracers)
 				local isDowned = health > 0 and services.isPlayerDowned(player) or false
 				if health > 0 and not (localIsPolice and isDowned) then
 					local anchor = character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")
-					if anchor and (anchor.Position - baseOrigin).Magnitude <= range + 4 then
-						for _, origin in ipairs(origins) do
-							local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
-							if part then
-								local dist = (part.Position - origin).Magnitude
-								if dist <= range then
-									local candidate = {
-										player = player,
-										part = part,
-										origin = origin,
-										carHit = carHitData,
-										hitPos = hitPos or part.Position,
-										hitInst = hitInst or part,
-										distance = dist,
-										health = health,
-									}
-									if not isDowned then
-										if isBetterTarget(candidate, bestStanding) then
-											bestStanding = candidate
-										end
-									elseif isBetterTarget(candidate, bestDowned) then
-										bestDowned = candidate
+					if anchor and (anchor.Position - origin).Magnitude <= range + 4 then
+						local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
+						if part then
+							local dist = (part.Position - origin).Magnitude
+							if dist <= range then
+								local candidate = {
+									player = player,
+									part = part,
+									origin = origin,
+									carHit = carHitData,
+									hitPos = hitPos or part.Position,
+									hitInst = hitInst or part,
+									distance = dist,
+									health = health,
+								}
+								if not isDowned then
+									if isBetterTarget(candidate, bestStanding) then
+										bestStanding = candidate
 									end
-									break
+								elseif isBetterTarget(candidate, bestDowned) then
+									bestDowned = candidate
 								end
 							end
 						end
@@ -287,12 +230,15 @@ return function(services, tracers)
 			return
 		end
 
-		local origins = buildOrigins(localChar)
-		if not origins then
+		local localHead = localChar:FindFirstChild("Head")
+		local hrp = localChar:FindFirstChild("HumanoidRootPart")
+		local origin = (localHead and localHead.Position)
+			or (hrp and hrp.Position + Vector3.new(0, 1.5, 0))
+		if not origin then
 			return
 		end
 
-		local target = findTarget(origins)
+		local target = findTarget(origin)
 		if not target then
 			return
 		end
