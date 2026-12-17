@@ -1,4 +1,4 @@
-return function(window, aimbot, aura)
+return function(window, aimbot, aura, targetHud)
 	local aimbotTab = window:addTab({
 		title = "Aimbot",
 		icon = "crosshair",
@@ -64,6 +64,17 @@ return function(window, aimbot, aura)
 		end,
 	})
 
+	local showTarget = aimbotSection:addToggle("showTarget", {
+		title = "Show Target",
+		description = "Show shot target thumbnail, name, and health above hotbar slots.",
+		default = false,
+		callback = function(state)
+			if targetHud and type(targetHud.setEnabled) == "function" then
+				targetHud.setEnabled(state)
+			end
+		end,
+	})
+
 	local fovRadius = aimbotSection:addSlider("fovRadius", {
 		title = "FOV Radius",
 		description = "Maximum pixel distance from screen center to lock targets.",
@@ -116,6 +127,7 @@ return function(window, aimbot, aura)
 			aimLockMode = aimLockMode,
 			aimTargetPart = aimTargetPart,
 			showFov = showFov,
+			showTarget = showTarget,
 			fovRadius = fovRadius,
 			auraShooting = auraShooting,
 			auraRange = auraRange,

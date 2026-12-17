@@ -282,6 +282,10 @@ return function(services)
 					return
 				end
 
+				if target.player and type(services.notifyShotTarget) == "function" then
+					services.notifyShotTarget(target.player)
+				end
+
 				local delta = target.part.Position - shot.origin
 				if delta.Magnitude <= 0.001 then
 					return

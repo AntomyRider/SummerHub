@@ -1,4 +1,4 @@
-return function(services)
+return function(services, tracers)
 	-- Constants.
 	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso", "LowerTorso" }
 	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
@@ -218,6 +218,10 @@ return function(services)
 
 		lastShotAt = now
 
+		if target.player and type(services.notifyShotTarget) == "function" then
+			services.notifyShotTarget(target.player)
+		end
+
 		local pellets = cfg.pellets or 1
 		if pellets > 1 then
 			local hitPositions = {}
@@ -231,6 +235,10 @@ return function(services)
 			combatRemote:FireServer("shoot", origin, hitPositions, hitParts, carHits)
 		else
 			combatRemote:FireServer("shoot", origin, target.hitPos, target.hitInst, target.carHit)
+		end
+
+		if tracers and type(tracers.draw) == "function" then
+			tracers.draw(target.hitPos, origin)
 		end
 	end
 

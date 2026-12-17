@@ -36,6 +36,7 @@ local combatRemoteCache = nil
 local carHitCache = nil
 local computeShotHooks = {}
 local origComputeShot = nil
+local shotTargetListener = nil
 
 ---Return the RobRushCharacter.CarHit module table if available.
 function Services.getCarHit()
@@ -114,6 +115,18 @@ function Services.getCombatRemote()
 	end
 
 	return nil
+end
+
+---Register or clear a callback invoked when a shot targets a player.
+function Services.setShotTargetListener(fn)
+	shotTargetListener = (type(fn) == "function") and fn or nil
+end
+
+---Notify the registered target listener about a shot target player.
+function Services.notifyShotTarget(player)
+	if shotTargetListener and player then
+		pcall(shotTargetListener, player)
+	end
 end
 
 ---Return normalized player role ("Police", "Criminal", "Civilian") or nil.

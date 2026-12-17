@@ -80,7 +80,7 @@ return function(services)
 
 		task.spawn(function()
 			local startedAt = os.clock()
-			while enabled and activeBeams[entry] do
+			while activeBeams[entry] do
 				local alpha = (os.clock() - startedAt) / TRACER_DURATION
 				if alpha >= 1 then
 					break
@@ -90,6 +90,15 @@ return function(services)
 			end
 			destroyEntry(entry)
 		end)
+	end
+
+	---Draw a single 3D bullet tracer from the character's visual muzzle to endPos.
+	function Tracers.draw(endPos, fallbackOrigin)
+		if typeof(endPos) ~= "Vector3" then
+			return
+		end
+		local muzzlePos = getVisualMuzzlePos(fallbackOrigin or endPos)
+		spawnTracer(muzzlePos, endPos)
 	end
 
 	---Enable 3D bullet tracers on every fired shot.
