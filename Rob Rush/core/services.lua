@@ -32,6 +32,7 @@ local Services = {
 local gunFeelCache = nil
 local weaponConfigCache = nil
 local lootCache = nil
+local inventoryRemoteCache = nil
 local combatRemoteCache = nil
 local carHitCache = nil
 local computeShotHooks = {}
@@ -96,6 +97,22 @@ function Services.getLoot()
 	if ok and type(mod) == "table" then
 		lootCache = mod
 		return mod
+	end
+
+	return nil
+end
+
+---Return the RobRushCharacter.Inventory RemoteEvent if available.
+function Services.getInventoryRemote()
+	if inventoryRemoteCache and inventoryRemoteCache.Parent then
+		return inventoryRemoteCache
+	end
+
+	local charFolder = replicatedStorage:WaitForChild("RobRushCharacter", 10)
+	local remote = charFolder and charFolder:WaitForChild("Inventory", 10) or nil
+	if remote and remote:IsA("RemoteEvent") then
+		inventoryRemoteCache = remote
+		return remote
 	end
 
 	return nil

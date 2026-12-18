@@ -1,0 +1,429 @@
+return function(services)
+	-- Constants.
+	local SCAN_INTERVAL = 0.15
+	local PROMPT_COOLDOWN = 0.6
+	local DROP_SWAP_DELAY = 0.14
+	local ALLOWED_ACTIONS = {
+		Take = true,
+		Steal = true,
+		["Take Cash"] = true,
+		Break = true,
+		Open = true,
+		Search = true,
+	}
+	local VALUABLE_KINDS = {
+		badge = true,
+		carkey = true,
+		helikey = true,
+		carpart = true,
+		key = true,
+		fill = true,
+	}
+	local GUN_AMMO_KINDS = {
+		weapon = true,
+		ammo = true,
+		grenade = true,
+	}
+	local MED_ARMOR_KINDS = {
+		medicine = true,
+		vest = true,
+		plate = true,
+		backpack = true,
+		belt = true,
+	}
+
+	-- State.
+	local AutoRoot = {}
+	local enabled = false
+	local range = 8
+	local filterMode = "All"
+	local minValue = 0
+	local autoReplace = true
+	local heartbeatConn = nil
+	local inventoryConn = nil
+	local lastScanAt = 0
+	local promptCooldowns = {}
+	local containerBusy = false
+
+	local localPlayer = services.getPlayer()
+
+	local function getItemWorth(loot, itemId, count)
+		if itemId == "cash_1" then
+			return tonumber(count) or (loot and loot.worth and loot.worth(itemId, count)) or 0
+		end
+		if not loot or type(loot.worth) ~= "function" then
+			return 0
+		end
+		return loot.worth(itemId, count) or 0
+	end
+
+	local function matchesFilter(loot, itemId)
+		if filterMode == "All" then
+			return true
+		end
+		if itemId == "cash_1" then
+			return filterMode == "Valuables"
+		end
+
+		local item = loot and loot.ITEMS and loot.ITEMS[itemId] or nil
+		local kind = item and item.kind or nil
+		if filterMode == "Valuables" then
+			return kind == nil or VALUABLE_KINDS[kind] == true
+		elseif filterMode == "Guns & Ammo" then
+			return kind ~= nil and GUN_AMMO_KINDS[kind] == true
+		elseif filterMode == "Meds & Armor" then
+			return kind ~= nil and MED_ARMOR_KINDS[kind] == true
+		end
+
+		return true
+	end
+
+	-- Decode the local player's RRInv to find empty slots and the cheapest droppable item.
+	local function inspectBag(loot)
+		local totalSlots = (localPlayer and localPlayer:GetAttribute("RRSlots")) or (loot and loot.SLOTS) or 30
+		local rawInv = localPlayer and localPlayer:GetAttribute("RRInv") or ""
+		local cells, _, counts = {}, 0, {}
+		if loot and type(loot.decode) == "function" and type(rawInv) == "string" and rawInv ~= "" then
+			cells, _, counts = loot.decode(rawInv)
+		end
+
+		local emptyCount = 0
+		local lowestSlot = nil
+		local lowestWorth = math.huge
+
+		for slot = 1, totalSlots do
+			local itemId = cells and cells[slot] or nil
+			if not itemId then
+				emptyCount += 1
+			elseif itemId ~= "cash_1" then
+				local cnt = counts and counts[slot] or 1
+				local worth = getItemWorth(loot, itemId, cnt)
+				if worth < lowestWorth then
+					lowestWorth = worth
+					lowestSlot = slot
+				end
+			end
+		end
+
+		return emptyCount, lowestSlot, lowestWorth, cells, counts, totalSlots
+	end
+
+	local function canStackIntoBag(loot, itemId, _, cells, counts, totalSlots)
+		local item = loot and loot.ITEMS and loot.ITEMS[itemId] or nil
+		local maxStack = item and item.stack or nil
+		if type(maxStack) ~= "number" or maxStack <= 1 then
+			return false
+		end
+
+		for slot = 1, totalSlots do
+			if cells and cells[slot] == itemId then
+				local existingCount = counts and counts[slot] or 1
+				if existingCount < maxStack then
+					return true
+				end
+			end
+		end
+
+		return false
+	end
+
+	-- Ensure bag space exists; if full and autoReplace is on, drop the cheapest item when worth is strictly higher.
+	local function prepareSpaceForItem(loot, inventoryRemote, itemId, count)
+		if not matchesFilter(loot, itemId) then
+			return false
+		end
+
+		local worth = getItemWorth(loot, itemId, count)
+		if worth < minValue then
+			return false
+		end
+
+		local emptyCount, lowestSlot, lowestWorth, cells, counts, totalSlots = inspectBag(loot)
+		if emptyCount > 0 or itemId == "cash_1" or canStackIntoBag(loot, itemId, count, cells, counts, totalSlots) then
+			return true
+		end
+
+		if autoReplace and lowestSlot and worth > lowestWorth and inventoryRemote then
+			inventoryRemote:FireServer("drop", lowestSlot)
+			task.wait(DROP_SWAP_DELAY)
+			return true
+		end
+
+		return false
+	end
+
+	local function resolvePromptPosition(prompt)
+		local parent = prompt.Parent
+		if not parent then
+			return nil
+		end
+		if parent:IsA("Attachment") then
+			return parent.WorldPosition
+		elseif parent:IsA("BasePart") then
+			return parent.Position
+		elseif parent:IsA("Model") then
+			return parent:GetPivot().Position
+		end
+		local part = prompt:FindFirstAncestorWhichIsA("BasePart")
+		return part and part.Position or nil
+	end
+
+	local function resolvePromptItemAttrs(prompt)
+		local cur = prompt.Parent
+		for _ = 1, 3 do
+			if not cur or cur == services.Workspace then
+				break
+			end
+			local itemId = cur:GetAttribute("Item")
+			if type(itemId) == "string" and itemId ~= "" then
+				local count = tonumber(cur:GetAttribute("Count")) or 1
+				return itemId, count
+			end
+			cur = cur.Parent
+		end
+		return nil, nil
+	end
+
+	local function handleContainerEvent(action, node, _, encodedCells)
+		if not enabled or action ~= "container" or typeof(node) ~= "Instance" or type(encodedCells) ~= "string" then
+			return
+		end
+		if containerBusy then
+			return
+		end
+
+		local loot = services.getLoot()
+		local inventoryRemote = services.getInventoryRemote()
+		if not loot or not inventoryRemote or type(loot.decode) ~= "function" then
+			return
+		end
+
+		local cells, _, counts = loot.decode(encodedCells)
+		local candidates = {}
+
+		for slot, itemId in pairs(cells) do
+			if type(itemId) == "string" and itemId ~= "" and matchesFilter(loot, itemId) then
+				local cnt = counts and counts[slot] or 1
+				local worth = getItemWorth(loot, itemId, cnt)
+				if worth >= minValue then
+					table.insert(candidates, {
+						slot = slot,
+						id = itemId,
+						count = cnt,
+						worth = worth,
+					})
+				end
+			end
+		end
+
+		if #candidates == 0 then
+			return
+		end
+
+		table.sort(candidates, function(a, b)
+			return a.worth > b.worth
+		end)
+
+		containerBusy = true
+		task.spawn(function()
+			local ok, err = pcall(function()
+				for _, entry in ipairs(candidates) do
+					if not enabled then
+						break
+					end
+					if prepareSpaceForItem(loot, inventoryRemote, entry.id, entry.count) then
+						inventoryRemote:FireServer("take", node, entry.slot)
+						task.wait(0.12)
+					else
+						break
+					end
+				end
+			end)
+			containerBusy = false
+			if not ok then
+				warn("[AutoRoot] Container loot error:", err)
+			end
+		end)
+	end
+
+	local function stepAutoRoot()
+		if not enabled then
+			return
+		end
+
+		local now = os.clock()
+		if now - lastScanAt < SCAN_INTERVAL then
+			return
+		end
+		lastScanAt = now
+
+		if type(fireproximityprompt) ~= "function" then
+			return
+		end
+
+		local localHum = services.getHumanoid()
+		local hrp = services.getRootPart()
+		if not localHum or localHum.Health <= 0 or not hrp then
+			return
+		end
+
+		local loot = services.getLoot()
+		local inventoryRemote = services.getInventoryRemote()
+		if not loot then
+			return
+		end
+
+		local origin = hrp.Position
+		local emptyCount = inspectBag(loot)
+		local candidates = {}
+
+		for _, desc in ipairs(services.Workspace:GetDescendants()) do
+			if desc:IsA("ProximityPrompt") and desc.Enabled and desc.Name == "RRLootPrompt" then
+				local actionText = desc.ActionText
+				if ALLOWED_ACTIONS[actionText] then
+					local untilTime = promptCooldowns[desc]
+					if not untilTime or now >= untilTime then
+						local pos = resolvePromptPosition(desc)
+						if pos then
+							local dist = (pos - origin).Magnitude
+							if dist <= range then
+								local itemId, count = resolvePromptItemAttrs(desc)
+								local worth = itemId and getItemWorth(loot, itemId, count) or 0
+								local priority = (itemId and (1000000 + worth))
+									or (actionText == "Take Cash" and 900000)
+									or (actionText == "Steal" and 500000)
+									or (actionText == "Open" and 400000)
+									or (actionText == "Break" and 300000)
+									or 100000
+
+								table.insert(candidates, {
+									prompt = desc,
+									action = actionText,
+									itemId = itemId,
+									count = count,
+									dist = dist,
+									priority = priority,
+								})
+							end
+						end
+					end
+				end
+			end
+		end
+
+		if #candidates == 0 then
+			return
+		end
+
+		table.sort(candidates, function(a, b)
+			if a.priority ~= b.priority then
+				return a.priority > b.priority
+			end
+			return a.dist < b.dist
+		end)
+
+		for _, entry in ipairs(candidates) do
+			local canFire = false
+			if entry.action == "Take Cash" then
+				canFire = true
+			elseif entry.itemId then
+				canFire = prepareSpaceForItem(loot, inventoryRemote, entry.itemId, entry.count)
+			elseif entry.action == "Open" or entry.action == "Search" then
+				canFire = emptyCount > 0 or autoReplace
+			else
+				canFire = emptyCount > 0
+			end
+
+			if canFire then
+				promptCooldowns[entry.prompt] = now + PROMPT_COOLDOWN
+				pcall(fireproximityprompt, entry.prompt)
+				return
+			end
+		end
+	end
+
+	---Enable nearby Auto Root looting and container auto-take.
+	function AutoRoot.enable()
+		if enabled then
+			return
+		end
+		enabled = true
+
+		local inventoryRemote = services.getInventoryRemote()
+		if inventoryRemote and not inventoryConn then
+			inventoryConn = inventoryRemote.OnClientEvent:Connect(handleContainerEvent)
+		end
+
+		if not heartbeatConn then
+			heartbeatConn = services.RunService.Heartbeat:Connect(stepAutoRoot)
+		end
+	end
+
+	---Disable Auto Root and clean up connections.
+	function AutoRoot.disable()
+		enabled = false
+		containerBusy = false
+		table.clear(promptCooldowns)
+
+		if heartbeatConn then
+			heartbeatConn:Disconnect()
+			heartbeatConn = nil
+		end
+
+		if inventoryConn then
+			inventoryConn:Disconnect()
+			inventoryConn = nil
+		end
+	end
+
+	---Toggle Auto Root state.
+	function AutoRoot.setEnabled(state)
+		if state == true then
+			AutoRoot.enable()
+		else
+			AutoRoot.disable()
+		end
+	end
+
+	---Return whether Auto Root is currently enabled.
+	function AutoRoot.isEnabled()
+		return enabled
+	end
+
+	---Set maximum nearby loot scan range in studs.
+	function AutoRoot.setRange(value)
+		local num = tonumber(value)
+		if num then
+			range = math.clamp(num, 4, 12)
+		end
+	end
+
+	---Set category filter ("All", "Valuables", "Guns & Ammo", or "Meds & Armor").
+	function AutoRoot.setFilter(mode)
+		if mode == "Valuables" or mode == "Guns & Ammo" or mode == "Meds & Armor" then
+			filterMode = mode
+		else
+			filterMode = "All"
+		end
+	end
+
+	---Set minimum item worth in dollars required to loot.
+	function AutoRoot.setMinValue(value)
+		local num = tonumber(value)
+		if num then
+			minValue = math.max(0, math.floor(num + 0.5))
+		end
+	end
+
+	---Toggle dropping the lowest-value item in bag when full.
+	function AutoRoot.setAutoReplace(state)
+		autoReplace = state == true
+	end
+
+	---Clean up all Auto Root resources.
+	function AutoRoot.destroy()
+		AutoRoot.disable()
+	end
+
+	return AutoRoot
+end

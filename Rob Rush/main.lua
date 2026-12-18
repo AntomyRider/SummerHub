@@ -61,7 +61,8 @@ local function initializeScript()
 	local aura = import("functions/aura.lua")(services, tracers)
 	local fpsBoost = import("functions/fpsboost.lua")(services)
 	local targetHud = import("functions/targethud.lua")(services)
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, import)
+	local autoRoot = import("functions/autoroot.lua")(services)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -88,6 +89,9 @@ local function initializeScript()
 		if targetHud and type(targetHud.destroy) == "function" then
 			targetHud.destroy()
 		end
+		if autoRoot and type(autoRoot.destroy) == "function" then
+			autoRoot.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -103,6 +107,7 @@ local function initializeScript()
 		aura = aura,
 		fpsBoost = fpsBoost,
 		targetHud = targetHud,
+		autoRoot = autoRoot,
 		ui = ui,
 		destroy = destroy,
 	}
