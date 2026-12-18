@@ -1,12 +1,27 @@
-return function(window, autoRoot)
+return function(window, autoRoot, itemHud)
 	local itemsTab = window:addTab({
 		title = "Items",
 		icon = "package",
 		category = "Criminal",
 	})
 
+	local hudSection = itemsTab:addSection({
+		title = "HUD",
+	})
+
 	local autoRootSection = itemsTab:addSection({
 		title = "Auto Root",
+	})
+
+	local itemsHudToggle = hudSection:addToggle("itemsHud", {
+		title = "Items HUD",
+		description = "Show bag item icons and xCount on the middle-right of the screen.",
+		default = false,
+		callback = function(state)
+			if itemHud and type(itemHud.setEnabled) == "function" then
+				itemHud.setEnabled(state)
+			end
+		end,
 	})
 
 	local autoRootToggle = autoRootSection:addToggle("autoRoot", {
@@ -75,9 +90,11 @@ return function(window, autoRoot)
 	return {
 		tab = itemsTab,
 		sections = {
+			hud = hudSection,
 			autoRoot = autoRootSection,
 		},
 		controls = {
+			itemsHud = itemsHudToggle,
 			autoRoot = autoRootToggle,
 			autoReplace = autoReplaceToggle,
 			rootRange = rootRange,
