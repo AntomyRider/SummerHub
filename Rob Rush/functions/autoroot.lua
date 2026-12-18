@@ -41,11 +41,23 @@ return function(services)
 	local autoReplace = true
 	local heartbeatConn = nil
 	local inventoryConn = nil
+	local promptShownConn = nil
+	local promptHiddenConn = nil
+	local descAddedConn = nil
+	local descRemovingConn = nil
 	local lastScanAt = 0
 	local promptCooldowns = {}
+	local trackedPrompts = {}
+	local shownPrompts = {}
 	local containerBusy = false
 
 	local localPlayer = services.getPlayer()
+
+	local function isLootPrompt(inst)
+		return inst
+			and inst:IsA("ProximityPrompt")
+			and (inst.Name == "RRLootPrompt" or inst.Name == "RRAccessTake")
+	end
 
 	local function getItemWorth(loot, itemId, count)
 		if itemId == "cash_1" then
@@ -184,6 +196,68 @@ return function(services)
 		return nil, nil
 	end
 
+	-- Trigger any prompt immediately without waiting for HoldDuration.
+	local function triggerPromptInstant(prompt)
+		local origHold = prompt.HoldDuration
+		if origHold and origHold > 0 then
+			pcall(function()
+				prompt.HoldDuration = 0
+			end)
+		end
+
+		if type(fireproximityprompt) == "function" then
+			pcall(fireproximityprompt, prompt)
+		else
+			pcall(function()
+				prompt:InputHoldBegin()
+				prompt:InputHoldEnd()
+			end)
+		end
+
+		if origHold and origHold > 0 then
+			pcall(function()
+				prompt.HoldDuration = origHold
+			end)
+		end
+	end
+
+	local function seedLootPrompts()
+		local roots = {}
+		local lootyMap = services.Workspace:FindFirstChild("LootyMap")
+		if lootyMap then
+			local interact = lootyMap:FindFirstChild("RRInteract")
+			if interact then
+				table.insert(roots, interact)
+			end
+			local markers = lootyMap:FindFirstChild("RRMarkers")
+			if markers then
+				table.insert(roots, markers)
+			end
+		end
+
+		local deathBags = services.Workspace:FindFirstChild("RRDeathBags")
+		if deathBags then
+			table.insert(roots, deathBags)
+		end
+
+		for _, child in ipairs(services.Workspace:GetChildren()) do
+			if child.Name == "RRPlacedItem" or child.Name == "RRDroppedItem" then
+				table.insert(roots, child)
+			end
+		end
+
+		for _, root in ipairs(roots) do
+			if not enabled then
+				return
+			end
+			for _, desc in ipairs(root:GetDescendants()) do
+				if isLootPrompt(desc) then
+					trackedPrompts[desc] = true
+				end
+			end
+		end
+	end
+
 	local function handleContainerEvent(action, node, _, encodedCells)
 		if not enabled or action ~= "container" or typeof(node) ~= "Instance" or type(encodedCells) ~= "string" then
 			return
@@ -257,15 +331,13 @@ return function(services)
 		end
 		lastScanAt = now
 
-		if type(fireproximityprompt) ~= "function" then
-			return
-		end
-
 		local localHum = services.getHumanoid()
 		local hrp = services.getRootPart()
 		if not localHum or localHum.Health <= 0 or not hrp then
 			return
 		end
+
+		local origin = hrp.Position
 
 		local loot = services.getLoot()
 		local inventoryRemote = services.getInventoryRemote()
@@ -273,38 +345,39 @@ return function(services)
 			return
 		end
 
-		local origin = hrp.Position
 		local emptyCount = inspectBag(loot)
 		local candidates = {}
 
-		for _, desc in ipairs(services.Workspace:GetDescendants()) do
-			if desc:IsA("ProximityPrompt") and desc.Enabled and desc.Name == "RRLootPrompt" then
-				local actionText = desc.ActionText
-				if ALLOWED_ACTIONS[actionText] then
-					local untilTime = promptCooldowns[desc]
-					if not untilTime or now >= untilTime then
-						local pos = resolvePromptPosition(desc)
-						if pos then
-							local dist = (pos - origin).Magnitude
-							if dist <= range then
-								local itemId, count = resolvePromptItemAttrs(desc)
-								local worth = itemId and getItemWorth(loot, itemId, count) or 0
-								local priority = (itemId and (1000000 + worth))
-									or (actionText == "Take Cash" and 900000)
-									or (actionText == "Steal" and 500000)
-									or (actionText == "Open" and 400000)
-									or (actionText == "Break" and 300000)
-									or 100000
+		for prompt in pairs(trackedPrompts) do
+			if not prompt.Parent then
+				trackedPrompts[prompt] = nil
+				shownPrompts[prompt] = nil
+				promptCooldowns[prompt] = nil
+			elseif prompt.Enabled and ALLOWED_ACTIONS[prompt.ActionText] then
+				local untilTime = promptCooldowns[prompt]
+				if not untilTime or now >= untilTime then
+					local pos = resolvePromptPosition(prompt)
+					if pos then
+						local dist = (pos - origin).Magnitude
+						if dist <= range then
+							local itemId, count = resolvePromptItemAttrs(prompt)
+							local worth = itemId and getItemWorth(loot, itemId, count) or 0
+							local actionText = prompt.ActionText
+							local priority = (itemId and (1000000 + worth))
+								or (actionText == "Take Cash" and 900000)
+								or (actionText == "Steal" and 500000)
+								or (actionText == "Open" and 400000)
+								or (actionText == "Break" and 300000)
+								or 100000
 
-								table.insert(candidates, {
-									prompt = desc,
-									action = actionText,
-									itemId = itemId,
-									count = count,
-									dist = dist,
-									priority = priority,
-								})
-							end
+							table.insert(candidates, {
+								prompt = prompt,
+								action = actionText,
+								itemId = itemId,
+								count = count,
+								dist = dist,
+								priority = priority,
+							})
 						end
 					end
 				end
@@ -336,7 +409,7 @@ return function(services)
 
 			if canFire then
 				promptCooldowns[entry.prompt] = now + PROMPT_COOLDOWN
-				pcall(fireproximityprompt, entry.prompt)
+				triggerPromptInstant(entry.prompt)
 				return
 			end
 		end
@@ -354,6 +427,36 @@ return function(services)
 			inventoryConn = inventoryRemote.OnClientEvent:Connect(handleContainerEvent)
 		end
 
+		local pps = services.ProximityPromptService
+		if pps then
+			promptShownConn = pps.PromptShown:Connect(function(prompt)
+				shownPrompts[prompt] = true
+				if isLootPrompt(prompt) then
+					trackedPrompts[prompt] = true
+				end
+			end)
+
+			promptHiddenConn = pps.PromptHidden:Connect(function(prompt)
+				shownPrompts[prompt] = nil
+			end)
+		end
+
+		descAddedConn = services.Workspace.DescendantAdded:Connect(function(desc)
+			if isLootPrompt(desc) then
+				trackedPrompts[desc] = true
+			end
+		end)
+
+		descRemovingConn = services.Workspace.DescendantRemoving:Connect(function(desc)
+			if trackedPrompts[desc] then
+				trackedPrompts[desc] = nil
+				shownPrompts[desc] = nil
+				promptCooldowns[desc] = nil
+			end
+		end)
+
+		task.spawn(seedLootPrompts)
+
 		if not heartbeatConn then
 			heartbeatConn = services.RunService.Heartbeat:Connect(stepAutoRoot)
 		end
@@ -363,7 +466,10 @@ return function(services)
 	function AutoRoot.disable()
 		enabled = false
 		containerBusy = false
+
 		table.clear(promptCooldowns)
+		table.clear(trackedPrompts)
+		table.clear(shownPrompts)
 
 		if heartbeatConn then
 			heartbeatConn:Disconnect()
@@ -373,6 +479,26 @@ return function(services)
 		if inventoryConn then
 			inventoryConn:Disconnect()
 			inventoryConn = nil
+		end
+
+		if promptShownConn then
+			promptShownConn:Disconnect()
+			promptShownConn = nil
+		end
+
+		if promptHiddenConn then
+			promptHiddenConn:Disconnect()
+			promptHiddenConn = nil
+		end
+
+		if descAddedConn then
+			descAddedConn:Disconnect()
+			descAddedConn = nil
+		end
+
+		if descRemovingConn then
+			descRemovingConn:Disconnect()
+			descRemovingConn = nil
 		end
 	end
 

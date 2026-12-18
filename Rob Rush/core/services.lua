@@ -10,6 +10,7 @@ local coreGui = game:GetService("CoreGui")
 local teamsService = game:GetService("Teams")
 local lightingService = game:GetService("Lighting")
 local materialService = game:GetService("MaterialService")
+local proximityPromptService = game:GetService("ProximityPromptService")
 
 local localPlayer = playersService.LocalPlayer
 
@@ -27,6 +28,7 @@ local Services = {
 	Teams = teamsService,
 	Lighting = lightingService,
 	MaterialService = materialService,
+	ProximityPromptService = proximityPromptService,
 }
 
 local gunFeelCache = nil
