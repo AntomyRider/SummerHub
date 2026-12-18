@@ -1,4 +1,11 @@
-return function(window, aimbot, aura, targetHud)
+return function(window, aimbot, aura, targetHud, config)
+	local function getCfg(key, fallback)
+		if config and type(config.get) == "function" then
+			return config.get(key, fallback)
+		end
+		return fallback
+	end
+
 	local aimbotTab = window:addTab({
 		title = "Aimbot",
 		icon = "crosshair",
@@ -16,8 +23,11 @@ return function(window, aimbot, aura, targetHud)
 	local silentAim = aimbotSection:addToggle("silentAim", {
 		title = "Silent Aim",
 		description = "Lock bullets onto targets inside FOV without moving camera.",
-		default = false,
+		default = getCfg("silentAim", false),
 		callback = function(state)
+			if config then
+				config.save("silentAim", state)
+			end
 			if aimbot and type(aimbot.setEnabled) == "function" then
 				aimbot.setEnabled(state)
 			end
@@ -27,10 +37,16 @@ return function(window, aimbot, aura, targetHud)
 	local aimLockMode = aimbotSection:addDropdown("aimLockMode", {
 		title = "Lock Mode",
 		values = { "On Shoot", "Right Click" },
-		default = "On Shoot",
+		default = getCfg("aimLockMode", "On Shoot"),
 		callback = function(selected)
-			if aimbot and type(aimbot.setLockMode) == "function" and selected ~= nil then
-				aimbot.setLockMode(tostring(selected))
+			if selected ~= nil then
+				local mode = tostring(selected)
+				if config then
+					config.save("aimLockMode", mode)
+				end
+				if aimbot and type(aimbot.setLockMode) == "function" then
+					aimbot.setLockMode(mode)
+				end
 			end
 		end,
 	})
@@ -38,12 +54,15 @@ return function(window, aimbot, aura, targetHud)
 	local aimTargetPart = aimbotSection:addDropdown("aimTargetPart", {
 		title = "Target Part",
 		values = { "Head", "Body" },
-		default = "Head",
+		default = getCfg("aimTargetPart", "Head"),
 		callback = function(selected)
 			if selected == nil then
 				return
 			end
 			local partName = tostring(selected)
+			if config then
+				config.save("aimTargetPart", partName)
+			end
 			if aimbot and type(aimbot.setTargetPart) == "function" then
 				aimbot.setTargetPart(partName)
 			end
@@ -56,8 +75,11 @@ return function(window, aimbot, aura, targetHud)
 	local showFov = aimbotSection:addToggle("showFov", {
 		title = "Show FOV",
 		description = "Display FOV circle at the center of the screen.",
-		default = false,
+		default = getCfg("showFov", false),
 		callback = function(state)
+			if config then
+				config.save("showFov", state)
+			end
 			if aimbot and type(aimbot.setShowFov) == "function" then
 				aimbot.setShowFov(state)
 			end
@@ -67,8 +89,11 @@ return function(window, aimbot, aura, targetHud)
 	local showTarget = aimbotSection:addToggle("showTarget", {
 		title = "Show Target",
 		description = "Show shot target thumbnail, name, and health above hotbar slots.",
-		default = false,
+		default = getCfg("showTarget", false),
 		callback = function(state)
+			if config then
+				config.save("showTarget", state)
+			end
 			if targetHud and type(targetHud.setEnabled) == "function" then
 				targetHud.setEnabled(state)
 			end
@@ -82,8 +107,11 @@ return function(window, aimbot, aura, targetHud)
 		max = 400,
 		rounding = 0,
 		suffix = " px",
-		default = 150,
+		default = getCfg("fovRadius", 150),
 		callback = function(value)
+			if config then
+				config.save("fovRadius", value)
+			end
 			if aimbot and type(aimbot.setFovRadius) == "function" then
 				aimbot.setFovRadius(value)
 			end
@@ -93,8 +121,11 @@ return function(window, aimbot, aura, targetHud)
 	local auraShooting = auraSection:addToggle("auraShooting", {
 		title = "Aura Shooting",
 		description = "Automatically shoot enemies within range (360°, Wall Check on).",
-		default = false,
+		default = getCfg("auraShooting", false),
 		callback = function(state)
+			if config then
+				config.save("auraShooting", state)
+			end
 			if aura and type(aura.setEnabled) == "function" then
 				aura.setEnabled(state)
 			end
@@ -108,8 +139,11 @@ return function(window, aimbot, aura, targetHud)
 		max = 400,
 		rounding = 0,
 		suffix = " studs",
-		default = 80,
+		default = getCfg("auraRange", 80),
 		callback = function(value)
+			if config then
+				config.save("auraRange", value)
+			end
 			if aura and type(aura.setRange) == "function" then
 				aura.setRange(value)
 			end
@@ -119,10 +153,16 @@ return function(window, aimbot, aura, targetHud)
 	local auraPriority = auraSection:addDropdown("auraPriority", {
 		title = "Aura Priority",
 		values = { "Lowest HP", "Closest" },
-		default = "Lowest HP",
+		default = getCfg("auraPriority", "Lowest HP"),
 		callback = function(selected)
-			if aura and type(aura.setPriority) == "function" and selected ~= nil then
-				aura.setPriority(tostring(selected))
+			if selected ~= nil then
+				local mode = tostring(selected)
+				if config then
+					config.save("auraPriority", mode)
+				end
+				if aura and type(aura.setPriority) == "function" then
+					aura.setPriority(mode)
+				end
 			end
 		end,
 	})

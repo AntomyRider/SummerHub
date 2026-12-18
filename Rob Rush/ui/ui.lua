@@ -1,4 +1,4 @@
-return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, import)
+return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, config, import)
 	local UI_URL = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua"
 	local uiLib = assert(loadstring(services.httpGet(UI_URL), "UI/Ios.lua"))()
 
@@ -7,10 +7,10 @@ return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, 
 		icon = "124076689637243",
 	})
 
-	local generalTab = import("tab/general.lua")(window, esp, recoil, spread, tracers)
-	local aimbotTab = import("tab/aimbot.lua")(window, aimbot, aura, targetHud)
-	local settingTab = import("tab/setting.lua")(window, fpsBoost)
-	local itemsTab = import("tab/items.lua")(window, autoRoot, itemHud)
+	local generalTab = import("tab/general.lua")(window, esp, recoil, spread, tracers, config)
+	local aimbotTab = import("tab/aimbot.lua")(window, aimbot, aura, targetHud, config)
+	local settingTab = import("tab/setting.lua")(window, fpsBoost, config)
+	local itemsTab = import("tab/items.lua")(window, autoRoot, itemHud, config)
 
 	local function destroy()
 		if window and window.screenGui and window.screenGui.Parent then

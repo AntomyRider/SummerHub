@@ -1,4 +1,11 @@
-return function(window, autoRoot, itemHud)
+return function(window, autoRoot, itemHud, config)
+	local function getCfg(key, fallback)
+		if config and type(config.get) == "function" then
+			return config.get(key, fallback)
+		end
+		return fallback
+	end
+
 	local itemsTab = window:addTab({
 		title = "Items",
 		icon = "package",
@@ -16,8 +23,11 @@ return function(window, autoRoot, itemHud)
 	local itemsHudToggle = hudSection:addToggle("itemsHud", {
 		title = "Items HUD",
 		description = "Show bag item icons and xCount on the middle-right of the screen.",
-		default = false,
+		default = getCfg("itemsHud", false),
 		callback = function(state)
+			if config then
+				config.save("itemsHud", state)
+			end
 			if itemHud and type(itemHud.setEnabled) == "function" then
 				itemHud.setEnabled(state)
 			end
@@ -27,8 +37,11 @@ return function(window, autoRoot, itemHud)
 	local autoRootToggle = autoRootSection:addToggle("autoRoot", {
 		title = "Auto Root",
 		description = "Automatically loot nearby items, shelves, boxes, and containers.",
-		default = false,
+		default = getCfg("autoRoot", false),
 		callback = function(state)
+			if config then
+				config.save("autoRoot", state)
+			end
 			if autoRoot and type(autoRoot.setEnabled) == "function" then
 				autoRoot.setEnabled(state)
 			end
@@ -38,8 +51,11 @@ return function(window, autoRoot, itemHud)
 	local autoReplaceToggle = autoRootSection:addToggle("autoReplace", {
 		title = "Replace Lowest Item",
 		description = "Drop the lowest-value item in bag when full to loot higher-value items.",
-		default = true,
+		default = getCfg("autoReplace", true),
 		callback = function(state)
+			if config then
+				config.save("autoReplace", state)
+			end
 			if autoRoot and type(autoRoot.setAutoReplace) == "function" then
 				autoRoot.setAutoReplace(state)
 			end
@@ -49,8 +65,11 @@ return function(window, autoRoot, itemHud)
 	local autoHoldToggle = autoRootSection:addToggle("autoHold", {
 		title = "Auto Hold",
 		description = "Automatically hold prompts with HoldDuration > 0 (Search / Break Cashbox).",
-		default = false,
+		default = getCfg("autoHold", false),
 		callback = function(state)
+			if config then
+				config.save("autoHold", state)
+			end
 			if autoRoot and type(autoRoot.setAutoHold) == "function" then
 				autoRoot.setAutoHold(state)
 			end
@@ -64,8 +83,11 @@ return function(window, autoRoot, itemHud)
 		max = 12,
 		rounding = 0,
 		suffix = " studs",
-		default = 8,
+		default = getCfg("rootRange", 8),
 		callback = function(value)
+			if config then
+				config.save("rootRange", value)
+			end
 			if autoRoot and type(autoRoot.setRange) == "function" then
 				autoRoot.setRange(value)
 			end
@@ -75,10 +97,16 @@ return function(window, autoRoot, itemHud)
 	local rootFilter = autoRootSection:addDropdown("rootFilter", {
 		title = "Root Filter",
 		values = { "All", "Valuables", "Guns & Ammo", "Meds & Armor" },
-		default = "All",
+		default = getCfg("rootFilter", "All"),
 		callback = function(selected)
-			if autoRoot and type(autoRoot.setFilter) == "function" and selected ~= nil then
-				autoRoot.setFilter(tostring(selected))
+			if selected ~= nil then
+				local mode = tostring(selected)
+				if config then
+					config.save("rootFilter", mode)
+				end
+				if autoRoot and type(autoRoot.setFilter) == "function" then
+					autoRoot.setFilter(mode)
+				end
 			end
 		end,
 	})
@@ -90,8 +118,11 @@ return function(window, autoRoot, itemHud)
 		max = 50000,
 		rounding = 0,
 		suffix = " $",
-		default = 0,
+		default = getCfg("rootMinValue", 0),
 		callback = function(value)
+			if config then
+				config.save("rootMinValue", value)
+			end
 			if autoRoot and type(autoRoot.setMinValue) == "function" then
 				autoRoot.setMinValue(value)
 			end

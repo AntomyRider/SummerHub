@@ -55,6 +55,9 @@ local function initializeScript()
 	local services = import("core/services.lua")
 	local threads = import("core/thread.lua")(services)
 	services.Threads = threads
+	local config = import("core/config.lua")(services)
+	config.load()
+	services.Config = config
 	local esp = import("functions/esp.lua")(services)
 	local recoil = import("functions/recoil.lua")(services)
 	local spread = import("functions/spread.lua")(services)
@@ -65,7 +68,32 @@ local function initializeScript()
 	local targetHud = import("functions/targethud.lua")(services)
 	local autoRoot = import("functions/autoroot.lua")(services)
 	local itemHud = import("functions/itemhud.lua")(services)
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, import)
+
+	-- Apply saved config to modules before building the UI.
+	esp.setEnabled(config.get("espPlayers", false))
+	tracers.setEnabled(config.get("bulletTracers", false))
+	recoil.setEnabled(config.get("noRecoil", false))
+	spread.setEnabled(config.get("noSpread", false))
+	aimbot.setLockMode(config.get("aimLockMode", "On Shoot"))
+	aimbot.setTargetPart(config.get("aimTargetPart", "Head"))
+	aimbot.setFovRadius(config.get("fovRadius", 150))
+	aimbot.setShowFov(config.get("showFov", false))
+	aimbot.setEnabled(config.get("silentAim", false))
+	aura.setTargetPart(config.get("aimTargetPart", "Head"))
+	aura.setRange(config.get("auraRange", 80))
+	aura.setPriority(config.get("auraPriority", "Lowest HP"))
+	aura.setEnabled(config.get("auraShooting", false))
+	targetHud.setEnabled(config.get("showTarget", false))
+	fpsBoost.setEnabled(config.get("fpsBoost", false))
+	autoRoot.setAutoReplace(config.get("autoReplace", true))
+	autoRoot.setAutoHold(config.get("autoHold", false))
+	autoRoot.setRange(config.get("rootRange", 8))
+	autoRoot.setFilter(config.get("rootFilter", "All"))
+	autoRoot.setMinValue(config.get("rootMinValue", 0))
+	autoRoot.setEnabled(config.get("autoRoot", false))
+	itemHud.setEnabled(config.get("itemsHud", false))
+
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -109,6 +137,7 @@ local function initializeScript()
 	local instance = {
 		services = services,
 		threads = threads,
+		config = config,
 		esp = esp,
 		recoil = recoil,
 		spread = spread,

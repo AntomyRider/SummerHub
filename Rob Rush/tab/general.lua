@@ -1,4 +1,11 @@
-return function(window, esp, recoil, spread, tracers)
+return function(window, esp, recoil, spread, tracers, config)
+	local function getCfg(key, fallback)
+		if config and type(config.get) == "function" then
+			return config.get(key, fallback)
+		end
+		return fallback
+	end
+
 	local generalTab = window:addTab({
 		title = "General",
 		icon = "eye",
@@ -16,8 +23,11 @@ return function(window, esp, recoil, spread, tracers)
 	local espPlayers = espSection:addToggle("espPlayers", {
 		title = "ESP Players",
 		description = "Highlight Police (Blue) and Criminal (Red) players.",
-		default = false,
+		default = getCfg("espPlayers", false),
 		callback = function(state)
+			if config then
+				config.save("espPlayers", state)
+			end
 			if esp and type(esp.setEnabled) == "function" then
 				esp.setEnabled(state)
 			end
@@ -27,8 +37,11 @@ return function(window, esp, recoil, spread, tracers)
 	local bulletTracers = espSection:addToggle("bulletTracers", {
 		title = "Bullet Tracers",
 		description = "Draw visible tracer lines along every fired bullet path.",
-		default = false,
+		default = getCfg("bulletTracers", false),
 		callback = function(state)
+			if config then
+				config.save("bulletTracers", state)
+			end
 			if tracers and type(tracers.setEnabled) == "function" then
 				tracers.setEnabled(state)
 			end
@@ -38,8 +51,11 @@ return function(window, esp, recoil, spread, tracers)
 	local noRecoil = combatSection:addToggle("noRecoil", {
 		title = "No Recoil",
 		description = "Remove 100% of weapon recoil and camera kick.",
-		default = false,
+		default = getCfg("noRecoil", false),
 		callback = function(state)
+			if config then
+				config.save("noRecoil", state)
+			end
 			if recoil and type(recoil.setEnabled) == "function" then
 				recoil.setEnabled(state)
 			end
@@ -49,8 +65,11 @@ return function(window, esp, recoil, spread, tracers)
 	local noSpread = combatSection:addToggle("noSpread", {
 		title = "No Spread",
 		description = "Remove weapon spread so bullets always fly straight.",
-		default = false,
+		default = getCfg("noSpread", false),
 		callback = function(state)
+			if config then
+				config.save("noSpread", state)
+			end
 			if spread and type(spread.setEnabled) == "function" then
 				spread.setEnabled(state)
 			end
