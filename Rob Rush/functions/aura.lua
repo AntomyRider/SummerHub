@@ -54,9 +54,11 @@ return function(services, tracers)
 		end
 		local unitDir = direction.Unit
 		local carHit = services.getCarHit()
+		local gunFeel = services.getGunFeel and services.getGunFeel() or nil
+		local castFn = (gunFeel and type(gunFeel.cast) == "function") and gunFeel.cast or nil
 
 		for _ = 1, 16 do
-			local result = services.Workspace:Raycast(origin, direction, params)
+			local result = castFn and castFn(origin, direction, params) or services.Workspace:Raycast(origin, direction, params)
 			if not result then
 				return true, nil, targetPos, part
 			end
@@ -90,17 +92,10 @@ return function(services, tracers)
 						dist + 2,
 						localChar
 					)
-					if okCast then
-						if hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
-							return true, { car, localOrigin, localDir }, personHit.Position, personHit.Instance
-						elseif hitType == "body" then
-							return false, nil, nil, nil
-						end
+					if okCast and hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
+						return true, { car, localOrigin, localDir }, personHit.Position, personHit.Instance
 					end
-
-					table.insert(filter, car)
-					params.FilterDescendantsInstances = filter
-					continue
+					return false, nil, nil, nil
 				end
 			end
 

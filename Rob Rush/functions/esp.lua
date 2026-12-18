@@ -4,10 +4,12 @@ return function(services)
 	local WEAPON_ATTRIBUTE = "Weapon"
 	local PRIMARY_WEAPON_ATTRIBUTE = "RREq_weapon_0"
 	local SECONDARY_WEAPON_ATTRIBUTE = "RREq_weapon_1"
+	local INV_ATTRIBUTE = "RRInv"
+	local POCKETS_ATTRIBUTE = "RRPockets"
 	local CONTAINER_NAME = "RobRush_PlayerESP"
 	local FILL_TRANSPARENCY = 0.7
 	local OUTLINE_TRANSPARENCY = 0
-	local BILLBOARD_OFFSET = Vector3.new(0, 2.9, 0)
+	local BILLBOARD_OFFSET = Vector3.new(0, 3.1, 0)
 	local TEAM_COLORS = {
 		Police = {
 			fill = Color3.fromRGB(40, 130, 255),
@@ -31,6 +33,7 @@ return function(services)
 	local playerConnections = {}
 	local healthConnections = {}
 	local weaponConnections = {}
+	local valueConnections = {}
 
 	local localPlayer = services.getPlayer()
 
@@ -103,6 +106,17 @@ return function(services)
 		weaponConnections[player] = nil
 	end
 
+	local function clearValueConnections(player)
+		local list = valueConnections[player]
+		if not list then
+			return
+		end
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		valueConnections[player] = nil
+	end
+
 	local function removeHighlight(player)
 		local hl = highlights[player]
 		if hl then
@@ -121,6 +135,7 @@ return function(services)
 		end
 		clearHealthConnections(player)
 		clearWeaponConnections(player)
+		clearValueConnections(player)
 	end
 
 	local function ensureContainer()
@@ -230,6 +245,13 @@ return function(services)
 		return nil
 	end
 
+	local function syncValuePosition(entry)
+		if not entry or not entry.valueLabel or not entry.weaponIcon then
+			return
+		end
+		entry.valueLabel.Position = entry.weaponIcon.Visible and UDim2.fromOffset(0, 54) or UDim2.fromOffset(0, 29)
+	end
+
 	local function updateWeaponDisplay(player, character)
 		local entry = billboards[player]
 		if not entry or not entry.weaponIcon then
@@ -246,6 +268,101 @@ return function(services)
 			entry.weaponIcon.Image = ""
 			entry.weaponIcon.Visible = false
 		end
+		syncValuePosition(entry)
+	end
+
+	local function sumEncodedWorth(loot, rawStr)
+		if type(rawStr) ~= "string" or rawStr == "" or type(loot.decode) ~= "function" then
+			return 0
+		end
+
+		local cells, _, counts = loot.decode(rawStr)
+		local total = 0
+
+		for slot, itemId in pairs(cells) do
+			if type(itemId) == "string" and itemId ~= "" then
+				local cnt = counts and counts[slot] or 1
+				if itemId == "cash_1" then
+					total += tonumber(cnt) or 0
+				elseif type(loot.worth) == "function" then
+					total += loot.worth(itemId, cnt) or 0
+				end
+			end
+		end
+
+		return total
+	end
+
+	-- Sum only items carried on the player (bag, pockets, and equipped weapons), excluding car trunk.
+	local function resolvePlayerCarriedValue(player)
+		if not player then
+			return 0
+		end
+
+		local loot = services.getLoot and services.getLoot() or nil
+		if not loot then
+			return 0
+		end
+
+		local total = 0
+		total += sumEncodedWorth(loot, player:GetAttribute(INV_ATTRIBUTE))
+		total += sumEncodedWorth(loot, player:GetAttribute(POCKETS_ATTRIBUTE))
+
+		if type(loot.worth) == "function" then
+			for _, attrName in ipairs({ PRIMARY_WEAPON_ATTRIBUTE, SECONDARY_WEAPON_ATTRIBUTE }) do
+				local weaponId = player:GetAttribute(attrName)
+				if type(weaponId) == "string" and weaponId ~= "" then
+					total += loot.worth(weaponId, 1) or 0
+				end
+			end
+		end
+
+		return total
+	end
+
+	local function formatMoney(amount)
+		if amount >= 1000000 then
+			return string.format("$%.1fM", amount / 1000000)
+		elseif amount >= 1000 then
+			return string.format("$%.1fK", amount / 1000)
+		end
+		return "$" .. tostring(math.floor(amount + 0.5))
+	end
+
+	local function updateValueDisplay(player)
+		local entry = billboards[player]
+		if not entry or not entry.valueLabel then
+			return
+		end
+
+		local total = resolvePlayerCarriedValue(player)
+		entry.valueLabel.Text = formatMoney(total)
+		entry.valueLabel.TextColor3 = (total > 0) and Color3.fromRGB(255, 220, 95) or Color3.fromRGB(165, 165, 175)
+		syncValuePosition(entry)
+	end
+
+	local function bindPlayerValue(player)
+		clearValueConnections(player)
+		if not player then
+			return
+		end
+
+		valueConnections[player] = {
+			player:GetAttributeChangedSignal(INV_ATTRIBUTE):Connect(function()
+				updateValueDisplay(player)
+			end),
+			player:GetAttributeChangedSignal(POCKETS_ATTRIBUTE):Connect(function()
+				updateValueDisplay(player)
+			end),
+			player:GetAttributeChangedSignal(PRIMARY_WEAPON_ATTRIBUTE):Connect(function()
+				updateValueDisplay(player)
+			end),
+			player:GetAttributeChangedSignal(SECONDARY_WEAPON_ATTRIBUTE):Connect(function()
+				updateValueDisplay(player)
+			end),
+		}
+
+		updateValueDisplay(player)
 	end
 
 	local function bindCharacterWeapon(player, character)
@@ -280,7 +397,7 @@ return function(services)
 		if not entry or not entry.gui or not entry.gui.Parent then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = player.Name .. "_Tag"
-			gui.Size = UDim2.fromOffset(120, 56)
+			gui.Size = UDim2.fromOffset(120, 70)
 			gui.StudsOffset = BILLBOARD_OFFSET
 			gui.AlwaysOnTop = true
 			gui.ResetOnSpawn = false
@@ -355,12 +472,26 @@ return function(services)
 			weaponIcon.Visible = false
 			weaponIcon.Parent = gui
 
+			local valueLabel = Instance.new("TextLabel")
+			valueLabel.Name = "ValueLabel"
+			valueLabel.Size = UDim2.new(1, 0, 0, 14)
+			valueLabel.Position = UDim2.fromOffset(0, 54)
+			valueLabel.BackgroundTransparency = 1
+			valueLabel.Font = Enum.Font.GothamBold
+			valueLabel.TextSize = 11
+			valueLabel.TextColor3 = Color3.fromRGB(255, 220, 95)
+			valueLabel.TextStrokeTransparency = 0.35
+			valueLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+			valueLabel.Text = "$0"
+			valueLabel.Parent = gui
+
 			entry = {
 				gui = gui,
 				nameLabel = nameLabel,
 				hpFill = hpFill,
 				hpLabel = hpLabel,
 				weaponIcon = weaponIcon,
+				valueLabel = valueLabel,
 			}
 			billboards[player] = entry
 		end
@@ -372,6 +503,7 @@ return function(services)
 
 		bindHumanoidHealth(player, character)
 		bindCharacterWeapon(player, character)
+		bindPlayerValue(player)
 	end
 
 	local function applyHighlight(player)
@@ -500,6 +632,10 @@ return function(services)
 
 		for player in pairs(weaponConnections) do
 			clearWeaponConnections(player)
+		end
+
+		for player in pairs(valueConnections) do
+			clearValueConnections(player)
 		end
 
 		for player in pairs(highlights) do

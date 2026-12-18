@@ -51,23 +51,25 @@ return function(services)
 		local direction = targetPos - origin
 		local dist = direction.Magnitude
 		if dist <= 0.001 then
-			return true
+			return true, targetPos
 		end
 		local unitDir = direction.Unit
 		local carHit = services.getCarHit()
+		local gunFeel = services.getGunFeel and services.getGunFeel() or nil
+		local castFn = (gunFeel and type(gunFeel.cast) == "function") and gunFeel.cast or nil
 
 		for _ = 1, 16 do
-			local result = services.Workspace:Raycast(origin, direction, params)
+			local result = castFn and castFn(origin, direction, params) or services.Workspace:Raycast(origin, direction, params)
 			if not result then
-				return true
+				return true, targetPos
 			end
 
 			local hitInst = result.Instance
 			if not hitInst then
-				return true
+				return true, targetPos
 			end
 			if hitInst:IsDescendantOf(character) then
-				return true
+				return true, targetPos
 			end
 			if hitInst.Name == "HumanoidRootPart" then
 				table.insert(filter, hitInst)
@@ -91,17 +93,10 @@ return function(services)
 						dist + 2,
 						localChar
 					)
-					if okCast then
-						if hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
-							return true
-						elseif hitType == "body" then
-							return false
-						end
+					if okCast and hitType == "person" and personHit and personHit.Instance and personHit.Instance:IsDescendantOf(character) then
+						return true, personHit.Position or targetPos
 					end
-
-					table.insert(filter, car)
-					params.FilterDescendantsInstances = filter
-					continue
+					return false, nil
 				end
 			end
 
@@ -112,10 +107,10 @@ return function(services)
 				continue
 			end
 
-			return false
+			return false, nil
 		end
 
-		return false
+		return false, nil
 	end
 
 	-- Prefer visible primary limb; hard wall check blocks occluded targets.
@@ -128,8 +123,11 @@ return function(services)
 
 		for _, name in ipairs(candidates) do
 			local part = character:FindFirstChild(name)
-			if part and part:IsA("BasePart") and isVisible(origin, part.Position, character) then
-				return part, part.Position
+			if part and part:IsA("BasePart") then
+				local visible, hitPos = isVisible(origin, part.Position, character)
+				if visible then
+					return part, hitPos or part.Position
+				end
 			end
 		end
 
