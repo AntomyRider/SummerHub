@@ -386,6 +386,36 @@ return function(services)
 		updateWeaponDisplay(player, character)
 	end
 
+	local function formatNameWithDistance(player, character)
+		if not player then
+			return ""
+		end
+
+		local localRoot = services.getRootPart and services.getRootPart(localPlayer) or nil
+		local camera = services.Workspace and services.Workspace.CurrentCamera or nil
+		local localPos = (localRoot and localRoot.Position) or (camera and camera.CFrame.Position) or nil
+		local targetPart = character and (character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")) or nil
+
+		if localPos and targetPart and targetPart:IsA("BasePart") then
+			local dist = math.floor((targetPart.Position - localPos).Magnitude + 0.5)
+			return player.DisplayName .. " • " .. tostring(dist) .. "m"
+		end
+
+		return player.DisplayName
+	end
+
+	local function updateAllDistances()
+		if not enabled then
+			return
+		end
+
+		for player, entry in pairs(billboards) do
+			if entry and entry.nameLabel and entry.nameLabel.Parent then
+				entry.nameLabel.Text = formatNameWithDistance(player, services.getCharacter(player))
+			end
+		end
+	end
+
 	local function applyBillboard(player, character, colors)
 		local adornee = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
 		if not adornee then
@@ -397,7 +427,7 @@ return function(services)
 		if not entry or not entry.gui or not entry.gui.Parent then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = player.Name .. "_Tag"
-			gui.Size = UDim2.fromOffset(120, 70)
+			gui.Size = UDim2.fromOffset(160, 70)
 			gui.StudsOffset = BILLBOARD_OFFSET
 			gui.AlwaysOnTop = true
 			gui.ResetOnSpawn = false
@@ -498,7 +528,7 @@ return function(services)
 
 		entry.gui.Adornee = adornee
 		entry.gui.Enabled = true
-		entry.nameLabel.Text = player.DisplayName
+		entry.nameLabel.Text = formatNameWithDistance(player, character)
 		entry.nameLabel.TextColor3 = colors.text
 
 		bindHumanoidHealth(player, character)
@@ -652,12 +682,19 @@ return function(services)
 		if services.Threads then
 			services.Threads.delay("esp_init_sync", 0.5, syncAllPlayers)
 			services.Threads.spawnLoop("esp_sync", 1.5, syncAllPlayers)
+			services.Threads.spawnLoop("esp_distance", 0.15, updateAllDistances)
 		else
 			task.delay(0.5, syncAllPlayers)
 			task.spawn(function()
 				while enabled do
 					task.wait(1.5)
 					pcall(syncAllPlayers)
+				end
+			end)
+			task.spawn(function()
+				while enabled do
+					task.wait(0.15)
+					pcall(updateAllDistances)
 				end
 			end)
 		end
@@ -670,6 +707,7 @@ return function(services)
 		if services.Threads then
 			services.Threads.stop("esp_init_sync")
 			services.Threads.stop("esp_sync")
+			services.Threads.stop("esp_distance")
 		end
 
 		for _, conn in ipairs(connections) do
