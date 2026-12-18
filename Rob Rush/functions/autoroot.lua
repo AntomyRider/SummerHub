@@ -53,6 +53,7 @@ return function(services)
 	local activeHoldPrompt = nil
 	local activeHoldStartedAt = 0
 	local containerBusy = false
+	local inventoryGuiCache = nil
 
 	local localPlayer = services.getPlayer()
 
@@ -316,6 +317,50 @@ return function(services)
 		end
 	end
 
+	local function findInventoryGui()
+		if inventoryGuiCache and inventoryGuiCache.Parent then
+			return inventoryGuiCache
+		end
+
+		local playerGui = localPlayer and localPlayer:FindFirstChild("PlayerGui") or nil
+		if not playerGui then
+			return nil
+		end
+
+		for _, child in ipairs(playerGui:GetChildren()) do
+			if child:IsA("ScreenGui") and (child:FindFirstChild("InventoryItems", true) or child:FindFirstChild("InventoryCellsBg", true)) then
+				inventoryGuiCache = child
+				return child
+			end
+		end
+
+		return nil
+	end
+
+	-- Close InventoryClient's container window cleanly without blocking shooting or bag opening.
+	local function closeContainerUi(inventoryRemote, node)
+		if not inventoryRemote then
+			return
+		end
+
+		if type(firesignal) == "function" then
+			pcall(firesignal, inventoryRemote.OnClientEvent, "container", node, nil, nil)
+			return
+		end
+
+		if type(getconnections) == "function" then
+			local ok, conns = pcall(getconnections, inventoryRemote.OnClientEvent)
+			if ok and type(conns) == "table" then
+				for _, conn in ipairs(conns) do
+					local fn = conn.Function
+					if type(fn) == "function" then
+						pcall(fn, "container", node, nil, nil)
+					end
+				end
+			end
+		end
+	end
+
 	local function handleContainerEvent(action, node, info, encodedCells)
 		if not enabled or action ~= "container" or typeof(node) ~= "Instance" or type(encodedCells) ~= "string" then
 			return
@@ -328,6 +373,11 @@ return function(services)
 		local inventoryRemote = services.getInventoryRemote()
 		if not loot or not inventoryRemote or type(loot.decode) ~= "function" then
 			return
+		end
+
+		local invGui = findInventoryGui()
+		if invGui then
+			invGui.Enabled = false
 		end
 
 		local cells, _, counts = loot.decode(encodedCells)
@@ -349,6 +399,12 @@ return function(services)
 		end
 
 		if #candidates == 0 then
+			task.defer(function()
+				closeContainerUi(inventoryRemote, node)
+				if invGui and invGui.Parent then
+					invGui.Enabled = true
+				end
+			end)
 			return
 		end
 
@@ -377,6 +433,13 @@ return function(services)
 					end
 				end
 			end)
+
+			closeContainerUi(inventoryRemote, node)
+			task.wait(0.05)
+			if invGui and invGui.Parent then
+				invGui.Enabled = true
+			end
+
 			containerBusy = false
 			if not ok then
 				warn("[AutoRoot] Container loot error:", err)
