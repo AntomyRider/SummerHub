@@ -46,6 +46,17 @@ return function(window, autoRoot, itemHud)
 		end,
 	})
 
+	local autoHoldToggle = autoRootSection:addToggle("autoHold", {
+		title = "Auto Hold",
+		description = "Automatically hold prompts with HoldDuration > 0 (Search / Break Cashbox).",
+		default = false,
+		callback = function(state)
+			if autoRoot and type(autoRoot.setAutoHold) == "function" then
+				autoRoot.setAutoHold(state)
+			end
+		end,
+	})
+
 	local rootRange = autoRootSection:addSlider("rootRange", {
 		title = "Root Range",
 		description = "Maximum distance in studs to auto-loot nearby targets.",
@@ -97,6 +108,7 @@ return function(window, autoRoot, itemHud)
 			itemsHud = itemsHudToggle,
 			autoRoot = autoRootToggle,
 			autoReplace = autoReplaceToggle,
+			autoHold = autoHoldToggle,
 			rootRange = rootRange,
 			rootFilter = rootFilter,
 			rootMinValue = rootMinValue,

@@ -40,6 +40,7 @@ return function(services)
 	local filterMode = "All"
 	local minValue = 0
 	local autoReplace = true
+	local autoHold = false
 	local heartbeatConn = nil
 	local inventoryConn = nil
 	local promptShownConn = nil
@@ -52,7 +53,6 @@ return function(services)
 	local trackedPrompts = {}
 	local shownPrompts = {}
 	local activeHoldPrompt = nil
-	local activeHoldNode = nil
 	local activeHoldStartedAt = 0
 	local containerBusy = false
 
@@ -201,19 +201,47 @@ return function(services)
 		return nil, nil
 	end
 
-	local function resolveFlowNode(prompt)
-		local parent = prompt and prompt.Parent
-		if prompt and prompt.Name == "RRLootPrompt" and parent and parent:IsA("Attachment") then
-			return parent.Parent
+	-- Do not auto-loot the local player's own car trunk or home storage.
+	local function isProtectedContainer(node, info)
+		if not localPlayer then
+			return false
 		end
-		return nil
+
+		local userIdStr = tostring(localPlayer.UserId)
+		local playerName = localPlayer.Name
+
+		if type(info) == "table" then
+			if info.state == "storage_box" then
+				return true
+			end
+			if info.owner ~= nil then
+				local ownerStr = tostring(info.owner)
+				if ownerStr == playerName or ownerStr == userIdStr then
+					return true
+				end
+			end
+		end
+
+		local cur = node
+		while cur and cur ~= services.Workspace do
+			local ownerId = cur:GetAttribute("RROwnerId")
+			local owner = cur:GetAttribute("RROwner")
+			if (ownerId ~= nil and (tostring(ownerId) == userIdStr or tostring(ownerId) == playerName))
+				or (owner ~= nil and (tostring(owner) == userIdStr or tostring(owner) == playerName)) then
+				return true
+			end
+			if cur.Name == "LS_Homes" then
+				return true
+			end
+			cur = cur.Parent
+		end
+
+		return false
 	end
 
 	local function stopActiveHold(completed)
 		local prompt = activeHoldPrompt
-		local node = activeHoldNode
 		activeHoldPrompt = nil
-		activeHoldNode = nil
 		activeHoldStartedAt = 0
 
 		if not prompt then
@@ -224,26 +252,16 @@ return function(services)
 			prompt:InputHoldEnd()
 		end)
 
-		local inventoryRemote = services.getInventoryRemote and services.getInventoryRemote() or nil
-		if node and inventoryRemote then
-			inventoryRemote:FireServer("flow", node, false)
-		end
-
 		promptCooldowns[prompt] = os.clock() + (completed and PROMPT_COOLDOWN or 0.4)
 	end
 
-	local function startHoldPrompt(prompt, inventoryRemote)
+	local function startHoldPrompt(prompt)
 		activeHoldPrompt = prompt
-		activeHoldNode = resolveFlowNode(prompt)
 		activeHoldStartedAt = os.clock()
 
 		pcall(function()
 			prompt:InputHoldBegin()
 		end)
-
-		if activeHoldNode and inventoryRemote then
-			inventoryRemote:FireServer("flow", activeHoldNode, true)
-		end
 	end
 
 	local function getEffectiveRange(prompt)
@@ -291,11 +309,11 @@ return function(services)
 		end
 	end
 
-	local function handleContainerEvent(action, node, _, encodedCells)
+	local function handleContainerEvent(action, node, info, encodedCells)
 		if not enabled or action ~= "container" or typeof(node) ~= "Instance" or type(encodedCells) ~= "string" then
 			return
 		end
-		if containerBusy then
+		if containerBusy or isProtectedContainer(node, info) then
 			return
 		end
 
@@ -404,7 +422,7 @@ return function(services)
 				trackedPrompts[prompt] = nil
 				shownPrompts[prompt] = nil
 				promptCooldowns[prompt] = nil
-			elseif prompt.Enabled and ALLOWED_ACTIONS[prompt.ActionText] then
+			elseif prompt.Enabled and ALLOWED_ACTIONS[prompt.ActionText] and (autoHold or (prompt.HoldDuration or 0) <= 0) then
 				local untilTime = promptCooldowns[prompt]
 				if not untilTime or now >= untilTime then
 					local pos = resolvePromptPosition(prompt)
@@ -461,7 +479,7 @@ return function(services)
 			if canFire then
 				local prompt = entry.prompt
 				if (prompt.HoldDuration or 0) > 0 then
-					startHoldPrompt(prompt, inventoryRemote)
+					startHoldPrompt(prompt)
 				else
 					promptCooldowns[prompt] = now + PROMPT_COOLDOWN
 					if type(fireproximityprompt) == "function" then
@@ -619,6 +637,14 @@ return function(services)
 	---Toggle dropping the lowest-value item in bag when full.
 	function AutoRoot.setAutoReplace(state)
 		autoReplace = state == true
+	end
+
+	---Toggle automatically holding HoldDuration > 0 prompts.
+	function AutoRoot.setAutoHold(state)
+		autoHold = state == true
+		if not autoHold and activeHoldPrompt then
+			stopActiveHold(false)
+		end
 	end
 
 	---Clean up all Auto Root resources.
