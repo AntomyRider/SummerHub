@@ -53,6 +53,8 @@ end
 
 local function initializeScript()
 	local services = import("core/services.lua")
+	local threads = import("core/thread.lua")(services)
+	services.Threads = threads
 	local esp = import("functions/esp.lua")(services)
 	local recoil = import("functions/recoil.lua")(services)
 	local spread = import("functions/spread.lua")(services)
@@ -99,10 +101,14 @@ local function initializeScript()
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
+		if threads and type(threads.destroy) == "function" then
+			threads.destroy()
+		end
 	end
 
 	local instance = {
 		services = services,
+		threads = threads,
 		esp = esp,
 		recoil = recoil,
 		spread = spread,

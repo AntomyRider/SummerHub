@@ -8,7 +8,6 @@ return function(services)
 	local showFov = false
 	local wallCheck = true
 	local fovCircle = nil
-	local renderConn = nil
 
 	local localPlayer = services.getPlayer()
 
@@ -158,10 +157,20 @@ return function(services)
 		return fovCircle
 	end
 
+	local function updateFovCircle()
+		local camera = services.Workspace.CurrentCamera
+		if not camera or not fovCircle then
+			return
+		end
+		local viewport = camera.ViewportSize
+		fovCircle.Position = Vector2.new(viewport.X / 2, viewport.Y / 2)
+		fovCircle.Radius = fovRadius
+		fovCircle.Visible = enabled and showFov
+	end
+
 	local function removeFovCircle()
-		if renderConn then
-			renderConn:Disconnect()
-			renderConn = nil
+		if services.Threads then
+			services.Threads.stop("aimbot_fov")
 		end
 		if fovCircle then
 			pcall(function()
@@ -176,28 +185,20 @@ return function(services)
 			if fovCircle then
 				fovCircle.Visible = false
 			end
-			if renderConn then
-				renderConn:Disconnect()
-				renderConn = nil
+			if services.Threads then
+				services.Threads.stop("aimbot_fov")
 			end
 			return
 		end
 
 		local circle = ensureFovCircle()
-		if not circle or renderConn then
+		if not circle then
 			return
 		end
 
-		renderConn = services.RunService.RenderStepped:Connect(function()
-			local camera = services.Workspace.CurrentCamera
-			if not camera or not fovCircle then
-				return
-			end
-			local viewport = camera.ViewportSize
-			fovCircle.Position = Vector2.new(viewport.X / 2, viewport.Y / 2)
-			fovCircle.Radius = fovRadius
-			fovCircle.Visible = enabled and showFov
-		end)
+		if services.Threads then
+			services.Threads.spawnLoop("aimbot_fov", "render", updateFovCircle)
+		end
 	end
 
 	local function isLockActive(args)

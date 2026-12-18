@@ -10,7 +10,6 @@ return function(services, tracers)
 	local targetPart = "Head"
 	local priorityMode = "Lowest HP"
 	local range = 80
-	local heartbeatConn = nil
 	local lastShotAt = 0
 
 	local localPlayer = services.getPlayer()
@@ -277,17 +276,16 @@ return function(services, tracers)
 		end
 		enabled = true
 
-		if not heartbeatConn then
-			heartbeatConn = services.RunService.Heartbeat:Connect(stepAura)
+		if services.Threads then
+			services.Threads.spawnLoop("aura_shoot", "heartbeat", stepAura)
 		end
 	end
 
 	---Disable Aura Shooting.
 	function Aura.disable()
 		enabled = false
-		if heartbeatConn then
-			heartbeatConn:Disconnect()
-			heartbeatConn = nil
+		if services.Threads then
+			services.Threads.stop("aura_shoot")
 		end
 	end
 

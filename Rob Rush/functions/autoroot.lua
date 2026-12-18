@@ -41,8 +41,6 @@ return function(services)
 	local minValue = 0
 	local autoReplace = true
 	local autoHold = false
-	local workerThread = nil
-	local runToken = 0
 	local inventoryConn = nil
 	local promptShownConn = nil
 	local promptHiddenConn = nil
@@ -359,7 +357,7 @@ return function(services)
 		end)
 
 		containerBusy = true
-		task.spawn(function()
+		local runFn = function()
 			local ok, err = pcall(function()
 				for _, entry in ipairs(candidates) do
 					if not enabled then
@@ -383,7 +381,12 @@ return function(services)
 			if not ok then
 				warn("[AutoRoot] Container loot error:", err)
 			end
-		end)
+		end
+		if services.Threads then
+			services.Threads.spawn("autoroot_container", runFn)
+		else
+			task.spawn(runFn)
+		end
 	end
 
 	local function stepAutoRoot()
@@ -559,28 +562,30 @@ return function(services)
 			end
 		end)
 
-		task.spawn(seedLootPrompts)
-
-		runToken += 1
-		local myToken = runToken
-		workerThread = task.spawn(function()
-			while enabled and runToken == myToken do
-				pcall(stepAutoRoot)
-				task.wait(SCAN_INTERVAL)
-			end
-		end)
+		if services.Threads then
+			services.Threads.spawn("autoroot_seed", seedLootPrompts)
+			services.Threads.spawnLoop("autoroot_scan", SCAN_INTERVAL, stepAutoRoot)
+		else
+			task.spawn(seedLootPrompts)
+			task.spawn(function()
+				while enabled do
+					pcall(stepAutoRoot)
+					task.wait(SCAN_INTERVAL)
+				end
+			end)
+		end
 	end
 
 	---Disable Auto Root and clean up connections.
 	function AutoRoot.disable()
 		enabled = false
 		containerBusy = false
-		runToken += 1
 		stopActiveHold(false)
 
-		if workerThread then
-			pcall(task.cancel, workerThread)
-			workerThread = nil
+		if services.Threads then
+			services.Threads.stop("autoroot_seed")
+			services.Threads.stop("autoroot_scan")
+			services.Threads.stop("autoroot_container")
 		end
 
 		table.clear(promptCooldowns)

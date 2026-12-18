@@ -292,6 +292,10 @@ return function(services)
 	local function hideCard()
 		currentTarget = nil
 		clearHealthConnections()
+		if services.Threads then
+			services.Threads.stop("targethud_hide")
+			services.Threads.stop("targethud_thumb")
+		end
 		if card then
 			card.Visible = false
 		end
@@ -310,7 +314,7 @@ return function(services)
 		end
 
 		thumbnail.Image = ""
-		task.spawn(function()
+		local fetchFn = function()
 			local ok, content, isReady = pcall(
 				services.Players.GetUserThumbnailAsync,
 				services.Players,
@@ -324,7 +328,13 @@ return function(services)
 					thumbnail.Image = content
 				end
 			end
-		end)
+		end
+
+		if services.Threads then
+			services.Threads.spawn("targethud_thumb", fetchFn)
+		else
+			task.spawn(fetchFn)
+		end
 	end
 
 	local function resolveHitPlayer(shot)
@@ -393,11 +403,19 @@ return function(services)
 		hideToken += 1
 		local token = hideToken
 
-		task.delay(HIDE_DELAY, function()
-			if hideToken == token then
-				hideCard()
-			end
-		end)
+		if services.Threads then
+			services.Threads.delay("targethud_hide", HIDE_DELAY, function()
+				if hideToken == token then
+					hideCard()
+				end
+			end)
+		else
+			task.delay(HIDE_DELAY, function()
+				if hideToken == token then
+					hideCard()
+				end
+			end)
+		end
 	end
 
 	---Enable Target HUD and listen for shot targets.

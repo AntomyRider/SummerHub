@@ -198,7 +198,21 @@ return function(services)
 	end
 
 	local function scheduleEntryFade(itemId, entry, token)
-		task.delay(DISPLAY_DURATION, function()
+		local fadeName = "itemhud_fade_" .. itemId
+		local removeName = "itemhud_remove_" .. itemId
+
+		local function onRemove()
+			if activeEntries[itemId] ~= entry or entry.token ~= token then
+				return
+			end
+			activeEntries[itemId] = nil
+			if entry.row and entry.row.Parent then
+				entry.row:Destroy()
+			end
+			updatePanelSize()
+		end
+
+		local function onFade()
 			if not enabled or activeEntries[itemId] ~= entry or entry.token ~= token then
 				return
 			end
@@ -214,17 +228,19 @@ return function(services)
 				end
 			end
 
-			task.delay(FADE_DURATION, function()
-				if activeEntries[itemId] ~= entry or entry.token ~= token then
-					return
-				end
-				activeEntries[itemId] = nil
-				if entry.row and entry.row.Parent then
-					entry.row:Destroy()
-				end
-				updatePanelSize()
-			end)
-		end)
+			if services.Threads then
+				services.Threads.delay(removeName, FADE_DURATION, onRemove)
+			else
+				task.delay(FADE_DURATION, onRemove)
+			end
+		end
+
+		if services.Threads then
+			services.Threads.stop(removeName)
+			services.Threads.delay(fadeName, DISPLAY_DURATION, onFade)
+		else
+			task.delay(DISPLAY_DURATION, onFade)
+		end
 	end
 
 	---Show a newly looted item in the middle-right feed and auto-hide after DISPLAY_DURATION.
@@ -305,6 +321,13 @@ return function(services)
 	---Disable the Items HUD and clean up UI and connections.
 	function ItemHud.disable()
 		enabled = false
+
+		if services.Threads then
+			for itemId in pairs(activeEntries) do
+				services.Threads.stop("itemhud_fade_" .. itemId)
+				services.Threads.stop("itemhud_remove_" .. itemId)
+			end
+		end
 
 		for _, conn in ipairs(connections) do
 			conn:Disconnect()
