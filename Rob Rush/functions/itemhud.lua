@@ -3,10 +3,10 @@ return function(services)
 	local GUI_NAME = "RobRush_ItemHUD"
 	local DISPLAY_DURATION = 3.5
 	local FADE_DURATION = 0.25
-	local PANEL_WIDTH = 112
+	local PANEL_WIDTH = 210
 	local ROW_HEIGHT = 34
 	local ROW_PADDING = 4
-	local CONTAINER_PAD = 6
+	local CONTAINER_PAD = 2
 	local MAX_PANEL_HEIGHT = 320
 
 	-- State.
@@ -45,21 +45,10 @@ return function(services)
 		panel.AnchorPoint = Vector2.new(1, 0.5)
 		panel.Position = UDim2.new(1, -14, 0.5, 0)
 		panel.Size = UDim2.fromOffset(PANEL_WIDTH, 46)
-		panel.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-		panel.BackgroundTransparency = 0.2
+		panel.BackgroundTransparency = 1
 		panel.BorderSizePixel = 0
 		panel.Visible = false
 		panel.Parent = screenGui
-
-		local panelCorner = Instance.new("UICorner")
-		panelCorner.CornerRadius = UDim.new(0, 10)
-		panelCorner.Parent = panel
-
-		local panelStroke = Instance.new("UIStroke")
-		panelStroke.Color = Color3.fromRGB(255, 255, 255)
-		panelStroke.Transparency = 0.85
-		panelStroke.Thickness = 1
-		panelStroke.Parent = panel
 
 		listFrame = Instance.new("ScrollingFrame")
 		listFrame.Name = "ItemsList"
@@ -137,52 +126,51 @@ return function(services)
 		row.Name = itemId
 		row.LayoutOrder = entryOrder
 		row.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
-		row.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
-		row.BackgroundTransparency = 0.35
+		row.BackgroundTransparency = 1
 		row.BorderSizePixel = 0
 		row.Parent = listFrame
 
-		local rowCorner = Instance.new("UICorner")
-		rowCorner.CornerRadius = UDim.new(0, 6)
-		rowCorner.Parent = row
-
 		local icon = Instance.new("ImageLabel")
 		icon.Name = "Icon"
-		icon.Position = UDim2.fromOffset(6, 2)
-		icon.Size = UDim2.fromOffset(44, 30)
+		icon.Position = UDim2.fromOffset(0, 2)
+		icon.Size = UDim2.fromOffset(36, 30)
 		icon.BackgroundTransparency = 1
 		icon.ScaleType = Enum.ScaleType.Fit
 		icon.Image = ""
 		icon.Parent = row
 
-		local fallback = nil
 		local sheet = item and (item.sheet or (loot and loot.ICONS)) or nil
 		if item and type(item.rect) == "table" and type(sheet) == "string" and sheet ~= "" then
 			icon.Image = sheet
 			icon.ImageRectOffset = Vector2.new(item.rect[1], item.rect[2])
 			icon.ImageRectSize = Vector2.new(item.rect[3], item.rect[4])
-		else
-			fallback = Instance.new("TextLabel")
-			fallback.Name = "FallbackName"
-			fallback.Size = UDim2.fromScale(1, 1)
-			fallback.BackgroundTransparency = 1
-			fallback.Font = Enum.Font.GothamMedium
-			fallback.TextSize = 9
-			fallback.TextColor3 = Color3.fromRGB(220, 220, 230)
-			fallback.TextWrapped = true
-			fallback.TextTruncate = Enum.TextTruncate.AtEnd
-			fallback.Text = (item and item.name) or itemId
-			fallback.Parent = icon
 		end
+
+		local nameLabel = Instance.new("TextLabel")
+		nameLabel.Name = "NameLabel"
+		nameLabel.Position = UDim2.fromOffset(42, 0)
+		nameLabel.Size = UDim2.new(1, -92, 1, 0)
+		nameLabel.BackgroundTransparency = 1
+		nameLabel.Font = Enum.Font.GothamBold
+		nameLabel.TextSize = 13
+		nameLabel.TextColor3 = Color3.fromRGB(245, 245, 250)
+		nameLabel.TextStrokeTransparency = 0.3
+		nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLabel.Text = (item and item.name) or itemId
+		nameLabel.Parent = row
 
 		local countLabel = Instance.new("TextLabel")
 		countLabel.Name = "CountLabel"
-		countLabel.Position = UDim2.fromOffset(54, 0)
-		countLabel.Size = UDim2.new(1, -60, 1, 0)
+		countLabel.Position = UDim2.new(1, -46, 0, 0)
+		countLabel.Size = UDim2.fromOffset(46, ROW_HEIGHT)
 		countLabel.BackgroundTransparency = 1
 		countLabel.Font = Enum.Font.GothamBold
 		countLabel.TextSize = 13
-		countLabel.TextColor3 = Color3.fromRGB(245, 245, 250)
+		countLabel.TextColor3 = Color3.fromRGB(255, 220, 95)
+		countLabel.TextStrokeTransparency = 0.3
+		countLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
 		countLabel.TextXAlignment = Enum.TextXAlignment.Right
 		countLabel.Text = "x" .. tostring(initialCount)
 		countLabel.Parent = row
@@ -190,7 +178,7 @@ return function(services)
 		return {
 			row = row,
 			icon = icon,
-			fallback = fallback,
+			nameLabel = nameLabel,
 			countLabel = countLabel,
 			count = initialCount,
 			token = 0,
@@ -220,12 +208,9 @@ return function(services)
 			local tweenService = services.TweenService
 			if tweenService and entry.row and entry.row.Parent then
 				local tweenInfo = TweenInfo.new(FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-				tweenService:Create(entry.row, tweenInfo, { BackgroundTransparency = 1 }):Play()
 				tweenService:Create(entry.icon, tweenInfo, { ImageTransparency = 1 }):Play()
-				tweenService:Create(entry.countLabel, tweenInfo, { TextTransparency = 1 }):Play()
-				if entry.fallback then
-					tweenService:Create(entry.fallback, tweenInfo, { TextTransparency = 1 }):Play()
-				end
+				tweenService:Create(entry.nameLabel, tweenInfo, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+				tweenService:Create(entry.countLabel, tweenInfo, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 			end
 
 			if services.Threads then
@@ -261,12 +246,11 @@ return function(services)
 		if entry and entry.row and entry.row.Parent then
 			entry.count += amount
 			entry.countLabel.Text = "x" .. tostring(entry.count)
-			entry.row.BackgroundTransparency = 0.35
 			entry.icon.ImageTransparency = 0
+			entry.nameLabel.TextTransparency = 0
+			entry.nameLabel.TextStrokeTransparency = 0.3
 			entry.countLabel.TextTransparency = 0
-			if entry.fallback then
-				entry.fallback.TextTransparency = 0
-			end
+			entry.countLabel.TextStrokeTransparency = 0.3
 		else
 			entry = createEntryRow(loot, itemId, amount)
 			activeEntries[itemId] = entry
