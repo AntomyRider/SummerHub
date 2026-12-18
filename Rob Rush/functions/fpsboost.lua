@@ -1,6 +1,7 @@
 return function(services)
 	-- Constants.
-	local CHUNK_SIZE = 250
+	local CHUNK_SIZE = 80
+	local FRAME_BUDGET = 0.0025
 
 	-- State.
 	local FpsBoost = {}
@@ -10,6 +11,7 @@ return function(services)
 	local lightingChildConn = nil
 	local lightingShadowsConn = nil
 	local workspaceDescConn = nil
+	local pendingQueue = {}
 
 	local function makeWeakMap()
 		return setmetatable({}, { __mode = "k" })
@@ -17,7 +19,10 @@ return function(services)
 
 	local savedParts = makeWeakMap()
 	local savedVfx = makeWeakMap()
+	local savedTextures = makeWeakMap()
+	local savedSurfaceAppearances = {}
 	local savedPostEffects = makeWeakMap()
+	local savedAtmospheres = makeWeakMap()
 	local savedClouds = makeWeakMap()
 
 	local lighting = services.Lighting
@@ -63,8 +68,18 @@ return function(services)
 			or inst:IsA("Light")
 	end
 
+	local function isPlayerCharacterDescendant(inst)
+		for _, player in ipairs(services.getPlayers()) do
+			local char = services.getCharacter(player)
+			if char and inst:IsDescendantOf(char) then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function applyToInstance(inst)
-		if not inst or inst.Name == "RobRush_BulletTracer" then
+		if not inst or not inst.Parent or inst.Name == "RobRush_BulletTracer" then
 			return
 		end
 
@@ -72,6 +87,7 @@ return function(services)
 			if savedParts[inst] == nil then
 				local entry = {
 					Material = inst.Material,
+					MaterialVariant = inst.MaterialVariant,
 					Reflectance = inst.Reflectance,
 					CastShadow = inst.CastShadow,
 				}
@@ -82,18 +98,46 @@ return function(services)
 					if okFid then
 						entry.RenderFidelity = fidelity
 					end
+					local okTex, textureId = pcall(function()
+						return inst.TextureID
+					end)
+					if okTex then
+						entry.TextureID = textureId
+					end
 				end
 				savedParts[inst] = entry
 			end
 
 			pcall(function()
 				inst.Material = Enum.Material.SmoothPlastic
+				inst.MaterialVariant = ""
 				inst.Reflectance = 0
 				inst.CastShadow = false
 			end)
 			if inst:IsA("MeshPart") then
 				pcall(function()
 					inst.RenderFidelity = Enum.RenderFidelity.Performance
+					if not isPlayerCharacterDescendant(inst) then
+						inst.TextureID = ""
+					end
+				end)
+			end
+		elseif inst:IsA("SurfaceAppearance") then
+			if not isPlayerCharacterDescendant(inst) then
+				if savedSurfaceAppearances[inst] == nil then
+					savedSurfaceAppearances[inst] = inst.Parent
+				end
+				pcall(function()
+					inst.Parent = nil
+				end)
+			end
+		elseif inst:IsA("Decal") or inst:IsA("Texture") then
+			if not isPlayerCharacterDescendant(inst) then
+				if savedTextures[inst] == nil then
+					savedTextures[inst] = inst.Transparency
+				end
+				pcall(function()
+					inst.Transparency = 1
 				end)
 			end
 		elseif isVfxInstance(inst) then
@@ -114,6 +158,13 @@ return function(services)
 			pcall(function()
 				child.Enabled = false
 			end)
+		elseif child:IsA("Atmosphere") then
+			if savedAtmospheres[child] == nil then
+				savedAtmospheres[child] = child.Density
+			end
+			pcall(function()
+				child.Density = 0
+			end)
 		end
 	end
 
@@ -131,6 +182,8 @@ return function(services)
 				QualityLevel = okQual and qualityLevel or nil,
 				GlobalShadows = lighting.GlobalShadows,
 				ShadowSoftness = lighting.ShadowSoftness,
+				EnvironmentDiffuseScale = lighting.EnvironmentDiffuseScale,
+				EnvironmentSpecularScale = lighting.EnvironmentSpecularScale,
 				Use2022Materials = okMat and use2022Materials or nil,
 				Decoration = okDeco and decoration or nil,
 				WaterWaveSize = terrain and terrain.WaterWaveSize or nil,
@@ -147,6 +200,8 @@ return function(services)
 		pcall(function()
 			lighting.GlobalShadows = false
 			lighting.ShadowSoftness = 0
+			lighting.EnvironmentDiffuseScale = 0
+			lighting.EnvironmentSpecularScale = 0
 		end)
 		safeSetHidden(materialService, "Use2022Materials", false)
 
@@ -210,6 +265,13 @@ return function(services)
 			savedPostEffects[inst] = nil
 		end
 
+		for inst, origDensity in pairs(savedAtmospheres) do
+			pcall(function()
+				inst.Density = origDensity
+			end)
+			savedAtmospheres[inst] = nil
+		end
+
 		for inst, origEnabled in pairs(savedClouds) do
 			pcall(function()
 				inst.Enabled = origEnabled
@@ -229,6 +291,12 @@ return function(services)
 			pcall(function()
 				lighting.GlobalShadows = env.GlobalShadows
 				lighting.ShadowSoftness = env.ShadowSoftness
+				if env.EnvironmentDiffuseScale ~= nil then
+					lighting.EnvironmentDiffuseScale = env.EnvironmentDiffuseScale
+				end
+				if env.EnvironmentSpecularScale ~= nil then
+					lighting.EnvironmentSpecularScale = env.EnvironmentSpecularScale
+				end
 			end)
 			if env.Use2022Materials ~= nil then
 				safeSetHidden(materialService, "Use2022Materials", env.Use2022Materials)
@@ -257,8 +325,91 @@ return function(services)
 		end
 	end
 
+	local function drainPendingQueue()
+		if not enabled or #pendingQueue == 0 then
+			return
+		end
+
+		local frameStart = os.clock()
+		local processed = 0
+		while enabled and #pendingQueue > 0 do
+			local inst = table.remove(pendingQueue)
+			applyToInstance(inst)
+			processed += 1
+			if processed >= CHUNK_SIZE or (os.clock() - frameStart) >= FRAME_BUDGET then
+				break
+			end
+		end
+	end
+
+	local function applyWorkspaceGradually(myToken)
+		local frameStart = os.clock()
+		local processed = 0
+
+		local function stepYield()
+			processed += 1
+			if processed >= CHUNK_SIZE or (os.clock() - frameStart) >= FRAME_BUDGET then
+				task.wait()
+				frameStart = os.clock()
+				processed = 0
+			end
+		end
+
+		for _, topChild in ipairs(services.Workspace:GetChildren()) do
+			if not enabled or boostToken ~= myToken then
+				return
+			end
+
+			applyToInstance(topChild)
+			stepYield()
+
+			local descendants = topChild:GetDescendants()
+			for _, desc in ipairs(descendants) do
+				if not enabled or boostToken ~= myToken then
+					return
+				end
+				applyToInstance(desc)
+				stepYield()
+			end
+		end
+	end
+
 	local function restoreInstances(myToken)
-		local count = 0
+		local frameStart = os.clock()
+		local processed = 0
+
+		local function stepYield()
+			processed += 1
+			if processed >= CHUNK_SIZE or (os.clock() - frameStart) >= FRAME_BUDGET then
+				task.wait()
+				frameStart = os.clock()
+				processed = 0
+			end
+		end
+
+		for inst, origParent in pairs(savedSurfaceAppearances) do
+			if myToken ~= boostToken then
+				return
+			end
+			if origParent and origParent.Parent then
+				pcall(function()
+					inst.Parent = origParent
+				end)
+			end
+			savedSurfaceAppearances[inst] = nil
+			stepYield()
+		end
+
+		for inst, origTransparency in pairs(savedTextures) do
+			if myToken ~= boostToken then
+				return
+			end
+			pcall(function()
+				inst.Transparency = origTransparency
+			end)
+			savedTextures[inst] = nil
+			stepYield()
+		end
 
 		for inst, entry in pairs(savedParts) do
 			if myToken ~= boostToken then
@@ -266,19 +417,22 @@ return function(services)
 			end
 			pcall(function()
 				inst.Material = entry.Material
+				inst.MaterialVariant = entry.MaterialVariant
 				inst.Reflectance = entry.Reflectance
 				inst.CastShadow = entry.CastShadow
 			end)
-			if inst:IsA("MeshPart") and entry.RenderFidelity ~= nil then
+			if inst:IsA("MeshPart") then
 				pcall(function()
-					inst.RenderFidelity = entry.RenderFidelity
+					if entry.RenderFidelity ~= nil then
+						inst.RenderFidelity = entry.RenderFidelity
+					end
+					if entry.TextureID ~= nil then
+						inst.TextureID = entry.TextureID
+					end
 				end)
 			end
 			savedParts[inst] = nil
-			count += 1
-			if count % CHUNK_SIZE == 0 then
-				task.wait()
-			end
+			stepYield()
 		end
 
 		for inst, origEnabled in pairs(savedVfx) do
@@ -289,14 +443,11 @@ return function(services)
 				inst.Enabled = origEnabled
 			end)
 			savedVfx[inst] = nil
-			count += 1
-			if count % CHUNK_SIZE == 0 then
-				task.wait()
-			end
+			stepYield()
 		end
 	end
 
-	---Enable FPS Boost (clay graphics, low lighting/terrain, disable VFX).
+	---Enable FPS Boost (gradual ultra-clay graphics, low lighting/terrain, disable VFX).
 	function FpsBoost.enable()
 		if enabled then
 			return
@@ -310,30 +461,41 @@ return function(services)
 		if not workspaceDescConn then
 			workspaceDescConn = services.Workspace.DescendantAdded:Connect(function(inst)
 				if enabled then
-					applyToInstance(inst)
+					table.insert(pendingQueue, inst)
 				end
 			end)
 		end
 
-		task.spawn(function()
-			local descendants = services.Workspace:GetDescendants()
-			for i, inst in ipairs(descendants) do
-				if not enabled or boostToken ~= myToken then
-					return
+		if services.Threads then
+			services.Threads.stop("fpsboost_restore")
+			services.Threads.spawn("fpsboost_apply", function()
+				applyWorkspaceGradually(myToken)
+			end)
+			services.Threads.spawnLoop("fpsboost_queue", 0.05, drainPendingQueue)
+		else
+			task.spawn(function()
+				applyWorkspaceGradually(myToken)
+			end)
+			task.spawn(function()
+				while enabled and boostToken == myToken do
+					drainPendingQueue()
+					task.wait(0.05)
 				end
-				applyToInstance(inst)
-				if i % CHUNK_SIZE == 0 then
-					task.wait()
-				end
-			end
-		end)
+			end)
+		end
 	end
 
-	---Disable FPS Boost and restore original graphics settings.
+	---Disable FPS Boost and gradually restore original graphics settings.
 	function FpsBoost.disable()
 		enabled = false
 		boostToken += 1
 		local myToken = boostToken
+		table.clear(pendingQueue)
+
+		if services.Threads then
+			services.Threads.stop("fpsboost_apply")
+			services.Threads.stop("fpsboost_queue")
+		end
 
 		if workspaceDescConn then
 			workspaceDescConn:Disconnect()
@@ -342,9 +504,15 @@ return function(services)
 
 		restoreLightingAndTerrain()
 
-		task.spawn(function()
-			restoreInstances(myToken)
-		end)
+		if services.Threads then
+			services.Threads.spawn("fpsboost_restore", function()
+				restoreInstances(myToken)
+			end)
+		else
+			task.spawn(function()
+				restoreInstances(myToken)
+			end)
+		end
 	end
 
 	---Toggle FPS Boost state.
