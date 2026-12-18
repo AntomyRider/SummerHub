@@ -3,6 +3,7 @@ return function(services)
 	local SCAN_INTERVAL = 0.15
 	local PROMPT_COOLDOWN = 0.6
 	local DROP_SWAP_DELAY = 0.14
+	local HOLD_TIMEOUT_PADDING = 1.2
 	local ALLOWED_ACTIONS = {
 		Take = true,
 		Steal = true,
@@ -43,12 +44,16 @@ return function(services)
 	local inventoryConn = nil
 	local promptShownConn = nil
 	local promptHiddenConn = nil
+	local promptTriggeredConn = nil
 	local descAddedConn = nil
 	local descRemovingConn = nil
 	local lastScanAt = 0
 	local promptCooldowns = {}
 	local trackedPrompts = {}
 	local shownPrompts = {}
+	local activeHoldPrompt = nil
+	local activeHoldNode = nil
+	local activeHoldStartedAt = 0
 	local containerBusy = false
 
 	local localPlayer = services.getPlayer()
@@ -196,29 +201,57 @@ return function(services)
 		return nil, nil
 	end
 
-	-- Trigger any prompt immediately without waiting for HoldDuration.
-	local function triggerPromptInstant(prompt)
-		local origHold = prompt.HoldDuration
-		if origHold and origHold > 0 then
-			pcall(function()
-				prompt.HoldDuration = 0
-			end)
+	local function resolveFlowNode(prompt)
+		local parent = prompt and prompt.Parent
+		if prompt and prompt.Name == "RRLootPrompt" and parent and parent:IsA("Attachment") then
+			return parent.Parent
+		end
+		return nil
+	end
+
+	local function stopActiveHold(completed)
+		local prompt = activeHoldPrompt
+		local node = activeHoldNode
+		activeHoldPrompt = nil
+		activeHoldNode = nil
+		activeHoldStartedAt = 0
+
+		if not prompt then
+			return
 		end
 
-		if type(fireproximityprompt) == "function" then
-			pcall(fireproximityprompt, prompt)
-		else
-			pcall(function()
-				prompt:InputHoldBegin()
-				prompt:InputHoldEnd()
-			end)
+		pcall(function()
+			prompt:InputHoldEnd()
+		end)
+
+		local inventoryRemote = services.getInventoryRemote and services.getInventoryRemote() or nil
+		if node and inventoryRemote then
+			inventoryRemote:FireServer("flow", node, false)
 		end
 
-		if origHold and origHold > 0 then
-			pcall(function()
-				prompt.HoldDuration = origHold
-			end)
+		promptCooldowns[prompt] = os.clock() + (completed and PROMPT_COOLDOWN or 0.4)
+	end
+
+	local function startHoldPrompt(prompt, inventoryRemote)
+		activeHoldPrompt = prompt
+		activeHoldNode = resolveFlowNode(prompt)
+		activeHoldStartedAt = os.clock()
+
+		pcall(function()
+			prompt:InputHoldBegin()
+		end)
+
+		if activeHoldNode and inventoryRemote then
+			inventoryRemote:FireServer("flow", activeHoldNode, true)
 		end
+	end
+
+	local function getEffectiveRange(prompt)
+		local maxDist = prompt and prompt.MaxActivationDistance or 0
+		if maxDist > 0 then
+			return math.min(range, maxDist)
+		end
+		return range
 	end
 
 	local function seedLootPrompts()
@@ -326,18 +359,36 @@ return function(services)
 		end
 
 		local now = os.clock()
-		if now - lastScanAt < SCAN_INTERVAL then
-			return
-		end
-		lastScanAt = now
-
 		local localHum = services.getHumanoid()
 		local hrp = services.getRootPart()
 		if not localHum or localHum.Health <= 0 or not hrp then
+			if activeHoldPrompt then
+				stopActiveHold(false)
+			end
 			return
 		end
 
 		local origin = hrp.Position
+
+		-- Keep holding the active HoldDuration > 0 prompt until it triggers, goes out of range, or times out.
+		if activeHoldPrompt then
+			local holdPos = activeHoldPrompt.Parent and resolvePromptPosition(activeHoldPrompt) or nil
+			local maxHold = (activeHoldPrompt.HoldDuration or 0) + HOLD_TIMEOUT_PADDING
+			local holdRange = getEffectiveRange(activeHoldPrompt)
+			if not activeHoldPrompt.Parent
+				or not activeHoldPrompt.Enabled
+				or not holdPos
+				or (holdPos - origin).Magnitude > (holdRange + 0.5)
+				or (now - activeHoldStartedAt) > maxHold then
+				stopActiveHold(false)
+			end
+			return
+		end
+
+		if now - lastScanAt < SCAN_INTERVAL then
+			return
+		end
+		lastScanAt = now
 
 		local loot = services.getLoot()
 		local inventoryRemote = services.getInventoryRemote()
@@ -359,7 +410,7 @@ return function(services)
 					local pos = resolvePromptPosition(prompt)
 					if pos then
 						local dist = (pos - origin).Magnitude
-						if dist <= range then
+						if dist <= getEffectiveRange(prompt) then
 							local itemId, count = resolvePromptItemAttrs(prompt)
 							local worth = itemId and getItemWorth(loot, itemId, count) or 0
 							local actionText = prompt.ActionText
@@ -408,8 +459,20 @@ return function(services)
 			end
 
 			if canFire then
-				promptCooldowns[entry.prompt] = now + PROMPT_COOLDOWN
-				triggerPromptInstant(entry.prompt)
+				local prompt = entry.prompt
+				if (prompt.HoldDuration or 0) > 0 then
+					startHoldPrompt(prompt, inventoryRemote)
+				else
+					promptCooldowns[prompt] = now + PROMPT_COOLDOWN
+					if type(fireproximityprompt) == "function" then
+						pcall(fireproximityprompt, prompt)
+					else
+						pcall(function()
+							prompt:InputHoldBegin()
+							prompt:InputHoldEnd()
+						end)
+					end
+				end
 				return
 			end
 		end
@@ -439,6 +502,12 @@ return function(services)
 			promptHiddenConn = pps.PromptHidden:Connect(function(prompt)
 				shownPrompts[prompt] = nil
 			end)
+
+			promptTriggeredConn = pps.PromptTriggered:Connect(function(prompt, player)
+				if player == localPlayer and prompt == activeHoldPrompt then
+					stopActiveHold(true)
+				end
+			end)
 		end
 
 		descAddedConn = services.Workspace.DescendantAdded:Connect(function(desc)
@@ -466,6 +535,7 @@ return function(services)
 	function AutoRoot.disable()
 		enabled = false
 		containerBusy = false
+		stopActiveHold(false)
 
 		table.clear(promptCooldowns)
 		table.clear(trackedPrompts)
@@ -489,6 +559,11 @@ return function(services)
 		if promptHiddenConn then
 			promptHiddenConn:Disconnect()
 			promptHiddenConn = nil
+		end
+
+		if promptTriggeredConn then
+			promptTriggeredConn:Disconnect()
+			promptTriggeredConn = nil
 		end
 
 		if descAddedConn then
