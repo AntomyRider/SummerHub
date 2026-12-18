@@ -564,7 +564,44 @@ return function(services)
 			applyHighlight(player)
 		end))
 
+		trackPlayerConnection(player, player:GetAttributeChangedSignal("RRDataReady"):Connect(function()
+			applyHighlight(player)
+		end))
+
 		applyHighlight(player)
+	end
+
+	-- Reconcile streamed-in characters and late-replicated weapon/inventory attributes.
+	local function syncAllPlayers()
+		if not enabled then
+			return
+		end
+
+		for _, player in ipairs(services.getPlayers()) do
+			if player ~= localPlayer then
+				local teamName = Esp.getTeamPlayers(player)
+				local colors = teamName and TEAM_COLORS[teamName] or nil
+				local character = services.getCharacter(player)
+				local adornee = character and (character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")) or nil
+
+				if colors and character and adornee then
+					local entry = billboards[player]
+					local hl = highlights[player]
+					if not entry or not entry.gui or not entry.gui.Parent or entry.gui.Adornee ~= adornee or not hl or not hl.Parent then
+						applyHighlight(player)
+					else
+						if not healthConnections[player] then
+							bindHumanoidHealth(player, character)
+						end
+						updateWeaponDisplay(player, character)
+						updateValueDisplay(player)
+					end
+				elseif billboards[player] or highlights[player] then
+					removeHighlight(player)
+					removeBillboard(player)
+				end
+			end
+		end
 	end
 
 	---Return team name for a specific player, or grouped Police/Criminal tables when nil.
@@ -611,11 +648,29 @@ return function(services)
 		for _, player in ipairs(services.getPlayers()) do
 			bindPlayer(player)
 		end
+
+		if services.Threads then
+			services.Threads.delay("esp_init_sync", 0.5, syncAllPlayers)
+			services.Threads.spawnLoop("esp_sync", 1.5, syncAllPlayers)
+		else
+			task.delay(0.5, syncAllPlayers)
+			task.spawn(function()
+				while enabled do
+					task.wait(1.5)
+					pcall(syncAllPlayers)
+				end
+			end)
+		end
 	end
 
 	---Disable player ESP highlights and clean up instances.
 	function Esp.disable()
 		enabled = false
+
+		if services.Threads then
+			services.Threads.stop("esp_init_sync")
+			services.Threads.stop("esp_sync")
+		end
 
 		for _, conn in ipairs(connections) do
 			conn:Disconnect()
