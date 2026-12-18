@@ -68,12 +68,18 @@ local function initializeScript()
 	local targetHud = import("functions/targethud.lua")(services)
 	local autoRoot = import("functions/autoroot.lua")(services)
 	local itemHud = import("functions/itemhud.lua")(services)
+	local instantEquip = import("functions/instantequip.lua")(services)
+	local autoEquip = import("functions/autoequip.lua")(services)
+	local fireCooldown = import("functions/firecooldown.lua")(services)
 
 	-- Apply saved config to modules before building the UI.
 	esp.setEnabled(config.get("espPlayers", false))
 	tracers.setEnabled(config.get("bulletTracers", false))
 	recoil.setEnabled(config.get("noRecoil", false))
 	spread.setEnabled(config.get("noSpread", false))
+	instantEquip.setEnabled(config.get("instantEquip", false))
+	autoEquip.setEnabled(config.get("autoEquip", false))
+	fireCooldown.setPercent(config.get("fireCooldown", 100))
 	aimbot.setLockMode(config.get("aimLockMode", "On Shoot"))
 	aimbot.setTargetPart(config.get("aimTargetPart", "Head"))
 	aimbot.setFovRadius(config.get("fovRadius", 150))
@@ -93,7 +99,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -126,6 +132,15 @@ local function initializeScript()
 		if itemHud and type(itemHud.destroy) == "function" then
 			itemHud.destroy()
 		end
+		if instantEquip and type(instantEquip.destroy) == "function" then
+			instantEquip.destroy()
+		end
+		if autoEquip and type(autoEquip.destroy) == "function" then
+			autoEquip.destroy()
+		end
+		if fireCooldown and type(fireCooldown.destroy) == "function" then
+			fireCooldown.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -148,6 +163,9 @@ local function initializeScript()
 		targetHud = targetHud,
 		autoRoot = autoRoot,
 		itemHud = itemHud,
+		instantEquip = instantEquip,
+		autoEquip = autoEquip,
+		fireCooldown = fireCooldown,
 		ui = ui,
 		destroy = destroy,
 	}

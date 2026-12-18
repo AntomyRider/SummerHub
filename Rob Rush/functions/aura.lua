@@ -208,6 +208,9 @@ return function(services, tracers)
 		local weapon = localChar:GetAttribute("Weapon")
 		local cfg = weapon and config[weapon] or nil
 		if type(cfg) ~= "table" or cfg.kind ~= "gun" then
+			if type(services.ensureWeaponEquipped) == "function" then
+				services.ensureWeaponEquipped()
+			end
 			return
 		end
 
