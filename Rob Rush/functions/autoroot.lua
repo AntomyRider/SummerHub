@@ -54,6 +54,7 @@ return function(services)
 	local activeHoldStartedAt = 0
 	local containerBusy = false
 	local inventoryGuiCache = nil
+	local suppressedConnections = {}
 
 	local localPlayer = services.getPlayer()
 
@@ -375,7 +376,8 @@ return function(services)
 			return
 		end
 
-		local invGui = findInventoryGui()
+		local usingSuppress = #suppressedConnections > 0
+		local invGui = not usingSuppress and findInventoryGui() or nil
 		if invGui then
 			invGui.Enabled = false
 		end
@@ -399,12 +401,14 @@ return function(services)
 		end
 
 		if #candidates == 0 then
-			task.defer(function()
-				closeContainerUi(inventoryRemote, node)
-				if invGui and invGui.Parent then
-					invGui.Enabled = true
-				end
-			end)
+			if not usingSuppress then
+				task.defer(function()
+					closeContainerUi(inventoryRemote, node)
+					if invGui and invGui.Parent then
+						invGui.Enabled = true
+					end
+				end)
+			end
 			return
 		end
 
@@ -434,10 +438,12 @@ return function(services)
 				end
 			end)
 
-			closeContainerUi(inventoryRemote, node)
-			task.wait(0.05)
-			if invGui and invGui.Parent then
-				invGui.Enabled = true
+			if not usingSuppress then
+				closeContainerUi(inventoryRemote, node)
+				task.wait(0.05)
+				if invGui and invGui.Parent then
+					invGui.Enabled = true
+				end
 			end
 
 			containerBusy = false
@@ -450,6 +456,66 @@ return function(services)
 		else
 			task.spawn(runFn)
 		end
+	end
+
+	local function restoreInventoryConnections()
+		for _, entry in ipairs(suppressedConnections) do
+			if entry.conn and type(entry.conn.Enable) == "function" then
+				pcall(entry.conn.Enable, entry.conn)
+			end
+		end
+		table.clear(suppressedConnections)
+	end
+
+	-- Intercept InventoryClient's OnClientEvent so non-protected containers never open their UI.
+	local function suppressInventoryConnections(inventoryRemote)
+		restoreInventoryConnections()
+		if not inventoryRemote or type(getconnections) ~= "function" then
+			return false
+		end
+
+		local ok, conns = pcall(getconnections, inventoryRemote.OnClientEvent)
+		if not ok or type(conns) ~= "table" then
+			return false
+		end
+
+		for _, conn in ipairs(conns) do
+			local fn = conn.Function
+			if conn.Enabled and type(fn) == "function" and type(conn.Disable) == "function" then
+				local src = debug.info(fn, "s")
+				if type(src) == "string" and string.find(src, "InventoryClient", 1, true) then
+					local okDisable = pcall(conn.Disable, conn)
+					if okDisable then
+						table.insert(suppressedConnections, {
+							conn = conn,
+							fn = fn,
+						})
+					end
+				end
+			end
+		end
+
+		return #suppressedConnections > 0
+	end
+
+	local function forwardToSuppressed(...)
+		for _, entry in ipairs(suppressedConnections) do
+			if type(entry.fn) == "function" then
+				pcall(entry.fn, ...)
+			end
+		end
+	end
+
+	local function onInventoryClientEvent(...)
+		local action, node, info, encodedCells = ...
+		if enabled and action == "container" and typeof(node) == "Instance" and type(encodedCells) == "string" then
+			if not isProtectedContainer(node, info) then
+				handleContainerEvent(action, node, info, encodedCells)
+				return
+			end
+		end
+
+		forwardToSuppressed(...)
 	end
 
 	local function stepAutoRoot()
@@ -588,7 +654,8 @@ return function(services)
 
 		local inventoryRemote = services.getInventoryRemote()
 		if inventoryRemote and not inventoryConn then
-			inventoryConn = inventoryRemote.OnClientEvent:Connect(handleContainerEvent)
+			suppressInventoryConnections(inventoryRemote)
+			inventoryConn = inventoryRemote.OnClientEvent:Connect(onInventoryClientEvent)
 		end
 
 		local pps = services.ProximityPromptService
@@ -659,6 +726,7 @@ return function(services)
 			inventoryConn:Disconnect()
 			inventoryConn = nil
 		end
+		restoreInventoryConnections()
 
 		if promptShownConn then
 			promptShownConn:Disconnect()
