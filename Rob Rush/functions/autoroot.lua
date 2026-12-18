@@ -41,14 +41,14 @@ return function(services)
 	local minValue = 0
 	local autoReplace = true
 	local autoHold = false
-	local heartbeatConn = nil
+	local workerThread = nil
+	local runToken = 0
 	local inventoryConn = nil
 	local promptShownConn = nil
 	local promptHiddenConn = nil
 	local promptTriggeredConn = nil
 	local descAddedConn = nil
 	local descRemovingConn = nil
-	local lastScanAt = 0
 	local promptCooldowns = {}
 	local trackedPrompts = {}
 	local shownPrompts = {}
@@ -57,6 +57,15 @@ return function(services)
 	local containerBusy = false
 
 	local localPlayer = services.getPlayer()
+
+	local function isPlayerFiring()
+		local uis = services.UserInputService
+		if not uis then
+			return false
+		end
+		local ok, pressed = pcall(uis.IsMouseButtonPressed, uis, Enum.UserInputType.MouseButton1)
+		return ok and pressed == true
+	end
 
 	local function isLootPrompt(inst)
 		return inst
@@ -356,6 +365,12 @@ return function(services)
 					if not enabled then
 						break
 					end
+					while enabled and isPlayerFiring() do
+						task.wait(0.05)
+					end
+					if not enabled then
+						break
+					end
 					if prepareSpaceForItem(loot, inventoryRemote, entry.id, entry.count) then
 						inventoryRemote:FireServer("take", node, entry.slot)
 						task.wait(0.12)
@@ -373,6 +388,13 @@ return function(services)
 
 	local function stepAutoRoot()
 		if not enabled then
+			return
+		end
+
+		if isPlayerFiring() then
+			if activeHoldPrompt then
+				stopActiveHold(false)
+			end
 			return
 		end
 
@@ -402,11 +424,6 @@ return function(services)
 			end
 			return
 		end
-
-		if now - lastScanAt < SCAN_INTERVAL then
-			return
-		end
-		lastScanAt = now
 
 		local loot = services.getLoot()
 		local inventoryRemote = services.getInventoryRemote()
@@ -544,25 +561,31 @@ return function(services)
 
 		task.spawn(seedLootPrompts)
 
-		if not heartbeatConn then
-			heartbeatConn = services.RunService.Heartbeat:Connect(stepAutoRoot)
-		end
+		runToken += 1
+		local myToken = runToken
+		workerThread = task.spawn(function()
+			while enabled and runToken == myToken do
+				pcall(stepAutoRoot)
+				task.wait(SCAN_INTERVAL)
+			end
+		end)
 	end
 
 	---Disable Auto Root and clean up connections.
 	function AutoRoot.disable()
 		enabled = false
 		containerBusy = false
+		runToken += 1
 		stopActiveHold(false)
+
+		if workerThread then
+			pcall(task.cancel, workerThread)
+			workerThread = nil
+		end
 
 		table.clear(promptCooldowns)
 		table.clear(trackedPrompts)
 		table.clear(shownPrompts)
-
-		if heartbeatConn then
-			heartbeatConn:Disconnect()
-			heartbeatConn = nil
-		end
 
 		if inventoryConn then
 			inventoryConn:Disconnect()
