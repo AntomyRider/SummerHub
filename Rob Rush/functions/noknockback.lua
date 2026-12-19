@@ -24,7 +24,8 @@ return function(services)
 
 		local vel = hrp.AssemblyLinearVelocity
 		local horiz = Vector3.new(vel.X, 0, vel.Z)
-		local baseSpeed = math.max(humanoid.WalkSpeed, MIN_BASE_SPEED)
+		local customSpeed = (type(services.customWalkSpeed) == "number") and services.customWalkSpeed or 0
+		local baseSpeed = math.max(humanoid.WalkSpeed, customSpeed, MIN_BASE_SPEED)
 
 		if horiz.Magnitude > baseSpeed * KNOCKBACK_SPEED_MULT then
 			local moveDir = humanoid.MoveDirection
