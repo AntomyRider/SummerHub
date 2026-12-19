@@ -70,6 +70,7 @@ local function initializeScript()
 	local itemHud = import("functions/itemhud.lua")(services)
 	local instantEquip = import("functions/instantequip.lua")(services)
 	local autoEquip = import("functions/autoequip.lua")(services)
+	local autoReload = import("functions/autoreload.lua")(services)
 	local fireCooldown = import("functions/firecooldown.lua")(services)
 	local noStun = import("functions/nostun.lua")(services)
 	local noFallDamage = import("functions/nofalldamage.lua")(services)
@@ -100,6 +101,7 @@ local function initializeScript()
 	vehicleTune.setEnabled(config.get("vehicleTune", false))
 	instantEquip.setEnabled(config.get("instantEquip", false))
 	autoEquip.setEnabled(config.get("autoEquip", false))
+	autoReload.setEnabled(config.get("autoReload", false))
 	fireCooldown.setPercent(config.get("fireCooldown", 100))
 	aimbot.setLockMode(config.get("aimLockMode", "On Shoot"))
 	aimbot.setTargetPart(config.get("aimTargetPart", "Head"))
@@ -121,7 +123,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, autoReload, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -159,6 +161,9 @@ local function initializeScript()
 		end
 		if autoEquip and type(autoEquip.destroy) == "function" then
 			autoEquip.destroy()
+		end
+		if autoReload and type(autoReload.destroy) == "function" then
+			autoReload.destroy()
 		end
 		if fireCooldown and type(fireCooldown.destroy) == "function" then
 			fireCooldown.destroy()
@@ -205,6 +210,7 @@ local function initializeScript()
 		itemHud = itemHud,
 		instantEquip = instantEquip,
 		autoEquip = autoEquip,
+		autoReload = autoReload,
 		fireCooldown = fireCooldown,
 		noStun = noStun,
 		noFallDamage = noFallDamage,

@@ -1,4 +1,4 @@
-return function(window, instantEquip, autoEquip, fireCooldown, config)
+return function(window, instantEquip, autoEquip, autoReload, fireCooldown, config)
 	local function getCfg(key, fallback)
 		if config and type(config.get) == "function" then
 			return config.get(key, fallback)
@@ -44,6 +44,20 @@ return function(window, instantEquip, autoEquip, fireCooldown, config)
 		end,
 	})
 
+	local autoReloadToggle = weaponSection:addToggle("autoReload", {
+		title = "Auto Reload",
+		description = "Automatically reload your gun when magazine ammo reaches 0.",
+		default = getCfg("autoReload", false),
+		callback = function(state)
+			if config then
+				config.save("autoReload", state)
+			end
+			if autoReload and type(autoReload.setEnabled) == "function" then
+				autoReload.setEnabled(state)
+			end
+		end,
+	})
+
 	local fireCooldownSlider = weaponSection:addSlider("fireCooldown", {
 		title = "Fire Cooldown",
 		description = "Scale weapon fire cooldown (100% = normal, 80-90% recommended).",
@@ -70,6 +84,7 @@ return function(window, instantEquip, autoEquip, fireCooldown, config)
 		controls = {
 			instantEquip = instantEquipToggle,
 			autoEquip = autoEquipToggle,
+			autoReload = autoReloadToggle,
 			fireCooldown = fireCooldownSlider,
 		},
 	}

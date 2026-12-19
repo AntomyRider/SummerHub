@@ -24,6 +24,7 @@ return function(services)
 		vehicleGrip = 150,
 		instantEquip = false,
 		autoEquip = false,
+		autoReload = false,
 		fireCooldown = 100,
 		silentAim = false,
 		aimLockMode = "On Shoot",
