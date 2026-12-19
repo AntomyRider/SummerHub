@@ -13,27 +13,29 @@ local runService = game:GetService("RunService")
 local localPlayer = playersService.LocalPlayer
 local activeTween = nil
 local stabilizeConn = nil
+local holdVelocity = nil
+local activeHumanoid = nil
 
----Resolve target into a CFrame.
+---Resolve target into a Vector3 position.
 ---@param target CFrame | Vector3 | BasePart | Model
----@return CFrame | nil
-local function resolveTargetCFrame(target)
+---@return Vector3 | nil
+local function resolveTargetPosition(target)
 	local targetType = typeof(target)
-	if targetType == "CFrame" then
+	if targetType == "Vector3" then
 		return target
-	elseif targetType == "Vector3" then
-		return CFrame.new(target)
+	elseif targetType == "CFrame" then
+		return target.Position
 	elseif targetType == "Instance" then
 		if target:IsA("BasePart") then
-			return target.CFrame
+			return target.Position
 		elseif target:IsA("Model") then
-			return target:GetPivot()
+			return target:GetPivot().Position
 		end
 	end
 	return nil
 end
 
----Stop active tween and clear stabilization connection.
+---Stop active tween and clear stabilization state.
 function Movement.stop()
 	if stabilizeConn then
 		stabilizeConn:Disconnect()
@@ -45,6 +47,16 @@ function Movement.stop()
 		activeTween = nil
 	end
 
+	if holdVelocity then
+		holdVelocity:Destroy()
+		holdVelocity = nil
+	end
+
+	if activeHumanoid and activeHumanoid.Parent then
+		activeHumanoid.PlatformStand = false
+	end
+	activeHumanoid = nil
+
 	local character = localPlayer and localPlayer.Character
 	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
 	if rootPart then
@@ -53,14 +65,14 @@ function Movement.stop()
 	end
 end
 
----Tween the local player steadily to target at the given speed.
+---Tween the local player steadily to target position at the given speed.
 ---@param target CFrame | Vector3 | BasePart | Model
 ---@param speed number | nil
 ---@param shouldAbort function | nil
 ---@return boolean
 function Movement.tweenTo(target, speed, shouldAbort)
-	local targetCFrame = resolveTargetCFrame(target)
-	if not targetCFrame then
+	local targetPos = resolveTargetPosition(target)
+	if not targetPos then
 		return false
 	end
 
@@ -74,7 +86,7 @@ function Movement.tweenTo(target, speed, shouldAbort)
 	Movement.stop()
 
 	local moveSpeed = (type(speed) == "number" and speed > 0) and speed or DEFAULT_SPEED
-	local distance = (targetCFrame.Position - rootPart.Position).Magnitude
+	local distance = (targetPos - rootPart.Position).Magnitude
 	if distance <= 0.5 then
 		return true
 	end
@@ -83,7 +95,16 @@ function Movement.tweenTo(target, speed, shouldAbort)
 	local completed = false
 	local aborted = false
 
-	-- Keep character noclipped and velocity zeroed so physics does not jitter the tween.
+	-- Lock physics and keep character upright so gravity or humanoid forces do not fight the tween.
+	activeHumanoid = humanoid
+	humanoid.PlatformStand = true
+
+	holdVelocity = Instance.new("BodyVelocity")
+	holdVelocity.Velocity = Vector3.zero
+	holdVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	holdVelocity.Parent = rootPart
+
+	-- Keep character noclipped and velocity zeroed during each physics step.
 	stabilizeConn = runService.Stepped:Connect(function()
 		if not character.Parent or not rootPart.Parent or humanoid.Health <= 0 then
 			aborted = true
@@ -101,7 +122,7 @@ function Movement.tweenTo(target, speed, shouldAbort)
 	end)
 
 	local tween = tweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
-		CFrame = targetCFrame,
+		CFrame = CFrame.new(targetPos),
 	})
 	activeTween = tween
 

@@ -61,6 +61,7 @@ end
 local function initializeScript()
 	local movement = import("movement.lua")
 	local workspaceHelper = import("workspace.lua")
+	local playerHelper = import("player.lua")
 
 	local state = {
 		running = true,
@@ -77,10 +78,16 @@ local function initializeScript()
 
 	task.spawn(function()
 		while state.running do
+			if not playerHelper.inGame() then
+				movement.stop()
+				task.wait(IDLE_WAIT)
+				continue
+			end
+
 			local coin = workspaceHelper.getCoin()
 			if coin then
 				movement.tweenTo(coin, TWEEN_SPEED, function()
-					return not state.running or not coin.Parent
+					return not state.running or not coin.Parent or not playerHelper.inGame()
 				end)
 				task.wait()
 			else
