@@ -3,6 +3,25 @@ return function(services, tracers)
 	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso" }
 	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
+	local SAFE_ATTR_NAMES = {
+		"RRSafe",
+		"Safe",
+		"SafeZone",
+		"RRSafeZone",
+		"Protected",
+		"RRProtected",
+		"Invincible",
+		"RRInvincible",
+		"God",
+		"Neutral",
+		"RRNeutral",
+	}
+	local BLOCKED_RR_STATES = {
+		Dead = true,
+		Hidden = true,
+		Arrested = true,
+		Safe = true,
+	}
 
 	-- State.
 	local Aura = {}
@@ -17,6 +36,38 @@ return function(services, tracers)
 	local sfxModuleCache = nil
 
 	local localPlayer = services.getPlayer()
+
+	local function hasSafeAttribute(instance)
+		if not instance then
+			return false
+		end
+		for _, attrName in ipairs(SAFE_ATTR_NAMES) do
+			local value = instance:GetAttribute(attrName)
+			if value == true or (type(value) == "number" and value > 0) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isEntitySafe(player, character)
+		if character then
+			if character:FindFirstChildOfClass("ForceField") then
+				return true
+			end
+			local rrState = character:GetAttribute("RRState")
+			if type(rrState) == "string" and BLOCKED_RR_STATES[rrState] then
+				return true
+			end
+			if hasSafeAttribute(character) then
+				return true
+			end
+		end
+		if hasSafeAttribute(player) then
+			return true
+		end
+		return false
+	end
 
 	-- Police skips Police and Civilian; Criminal has no team exclusions.
 	local function isValidTeamTarget(player)
@@ -158,7 +209,9 @@ return function(services, tracers)
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 				local health = humanoid and humanoid.Health or 0
 				local isDowned = health > 0 and services.isPlayerDowned(player) or false
-				if health > 0 and not (localIsPolice and isDowned) then
+				if health > 0
+					and not (localIsPolice and isDowned)
+					and not isEntitySafe(player, character) then
 					local anchor = character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")
 					if anchor and (anchor.Position - origin).Magnitude <= range + 4 then
 						local part, carHitData, hitPos, hitInst = resolveVisiblePart(character, origin)
@@ -250,6 +303,9 @@ return function(services, tracers)
 		local localChar = services.getCharacter()
 		local localHum = services.getHumanoid()
 		if not localChar or not localHum or localHum.Health <= 0 then
+			return
+		end
+		if isEntitySafe(localPlayer, localChar) then
 			return
 		end
 

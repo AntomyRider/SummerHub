@@ -146,10 +146,26 @@ return function(services)
 			icon.ImageRectSize = Vector2.new(item.rect[3], item.rect[4])
 		end
 
+		local textGroup = Instance.new("Frame")
+		textGroup.Name = "TextGroup"
+		textGroup.Position = UDim2.fromOffset(40, 0)
+		textGroup.Size = UDim2.new(1, -40, 1, 0)
+		textGroup.BackgroundTransparency = 1
+		textGroup.BorderSizePixel = 0
+		textGroup.Parent = row
+
+		local textLayout = Instance.new("UIListLayout")
+		textLayout.FillDirection = Enum.FillDirection.Horizontal
+		textLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		textLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		textLayout.Padding = UDim.new(0, 5)
+		textLayout.Parent = textGroup
+
 		local nameLabel = Instance.new("TextLabel")
 		nameLabel.Name = "NameLabel"
-		nameLabel.Position = UDim2.fromOffset(42, 0)
-		nameLabel.Size = UDim2.new(1, -92, 1, 0)
+		nameLabel.LayoutOrder = 1
+		nameLabel.AutomaticSize = Enum.AutomaticSize.X
+		nameLabel.Size = UDim2.new(0, 0, 1, 0)
 		nameLabel.BackgroundTransparency = 1
 		nameLabel.Font = Enum.Font.GothamBold
 		nameLabel.TextSize = 13
@@ -159,21 +175,26 @@ return function(services)
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLabel.Text = (item and item.name) or itemId
-		nameLabel.Parent = row
+		nameLabel.Parent = textGroup
+
+		local nameConstraint = Instance.new("UISizeConstraint")
+		nameConstraint.MaxSize = Vector2.new(PANEL_WIDTH - 40 - 46 - 10, ROW_HEIGHT)
+		nameConstraint.Parent = nameLabel
 
 		local countLabel = Instance.new("TextLabel")
 		countLabel.Name = "CountLabel"
-		countLabel.Position = UDim2.new(1, -46, 0, 0)
-		countLabel.Size = UDim2.fromOffset(46, ROW_HEIGHT)
+		countLabel.LayoutOrder = 2
+		countLabel.AutomaticSize = Enum.AutomaticSize.X
+		countLabel.Size = UDim2.new(0, 0, 1, 0)
 		countLabel.BackgroundTransparency = 1
 		countLabel.Font = Enum.Font.GothamBold
 		countLabel.TextSize = 13
 		countLabel.TextColor3 = Color3.fromRGB(255, 220, 95)
 		countLabel.TextStrokeTransparency = 0.3
 		countLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
-		countLabel.TextXAlignment = Enum.TextXAlignment.Right
+		countLabel.TextXAlignment = Enum.TextXAlignment.Left
 		countLabel.Text = "x" .. tostring(initialCount)
-		countLabel.Parent = row
+		countLabel.Parent = textGroup
 
 		return {
 			row = row,
