@@ -67,6 +67,7 @@ local function initializeScript()
 	local fpsBoost = import("functions/fpsboost.lua")(services)
 	local targetHud = import("functions/targethud.lua")(services)
 	local autoRoot = import("functions/autoroot.lua")(services)
+	local autoSell = import("functions/autosell.lua")(services)
 	local itemHud = import("functions/itemhud.lua")(services)
 	local instantEquip = import("functions/instantequip.lua")(services)
 	local autoEquip = import("functions/autoequip.lua")(services)
@@ -121,9 +122,17 @@ local function initializeScript()
 	autoRoot.setFilter(config.get("rootFilter", "All"))
 	autoRoot.setMinValue(config.get("rootMinValue", 0))
 	autoRoot.setEnabled(config.get("autoRoot", false))
+	autoSell.setFilter(config.get("sellFilter", "Valuables"))
+	autoSell.setKeepLimit("smg", config.get("keepSmgAmmo", 120))
+	autoSell.setKeepLimit("ar", config.get("keepArAmmo", 120))
+	autoSell.setKeepLimit("pistol", config.get("keepPistolAmmo", 60))
+	autoSell.setKeepLimit("sg", config.get("keepSgAmmo", 32))
+	autoSell.setKeepLimit("meds", config.get("keepMeds", 3))
+	autoSell.setKeepLimit("armor", config.get("keepArmor", 3))
+	autoSell.setEnabled(config.get("autoSell", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, autoReload, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, autoSell, itemHud, instantEquip, autoEquip, autoReload, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -152,6 +161,9 @@ local function initializeScript()
 		end
 		if autoRoot and type(autoRoot.destroy) == "function" then
 			autoRoot.destroy()
+		end
+		if autoSell and type(autoSell.destroy) == "function" then
+			autoSell.destroy()
 		end
 		if itemHud and type(itemHud.destroy) == "function" then
 			itemHud.destroy()
@@ -207,6 +219,7 @@ local function initializeScript()
 		fpsBoost = fpsBoost,
 		targetHud = targetHud,
 		autoRoot = autoRoot,
+		autoSell = autoSell,
 		itemHud = itemHud,
 		instantEquip = instantEquip,
 		autoEquip = autoEquip,

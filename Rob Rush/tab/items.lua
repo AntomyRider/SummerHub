@@ -1,4 +1,4 @@
-return function(window, autoRoot, itemHud, config)
+return function(window, autoRoot, autoSell, itemHud, config)
 	local function getCfg(key, fallback)
 		if config and type(config.get) == "function" then
 			return config.get(key, fallback)
@@ -18,6 +18,10 @@ return function(window, autoRoot, itemHud, config)
 
 	local autoRootSection = itemsTab:addSection({
 		title = "Auto Root",
+	})
+
+	local autoSellSection = itemsTab:addSection({
+		title = "Auto Sell",
 	})
 
 	local itemsHudToggle = hudSection:addToggle("itemsHud", {
@@ -129,11 +133,145 @@ return function(window, autoRoot, itemHud, config)
 		end,
 	})
 
+	local autoSellToggle = autoSellSection:addToggle("autoSell", {
+		title = "Auto Sell",
+		description = "Automatically sell bag items when near a Fence or Looty Sands Van.",
+		default = getCfg("autoSell", false),
+		callback = function(state)
+			if config then
+				config.save("autoSell", state)
+			end
+			if autoSell and type(autoSell.setEnabled) == "function" then
+				autoSell.setEnabled(state)
+			end
+		end,
+	})
+
+	local sellFilterDropdown = autoSellSection:addDropdown("sellFilter", {
+		title = "Sell Filter",
+		values = { "Valuables", "All" },
+		default = getCfg("sellFilter", "Valuables"),
+		callback = function(selected)
+			if selected ~= nil then
+				local mode = tostring(selected)
+				if config then
+					config.save("sellFilter", mode)
+				end
+				if autoSell and type(autoSell.setFilter) == "function" then
+					autoSell.setFilter(mode)
+				end
+			end
+		end,
+	})
+
+	local keepSmgAmmo = autoSellSection:addSlider("keepSmgAmmo", {
+		title = "Keep SMG Ammo",
+		description = "Keep up to this much SMG ammo and sell any excess.",
+		min = 0,
+		max = 480,
+		rounding = 0,
+		default = getCfg("keepSmgAmmo", 120),
+		callback = function(value)
+			if config then
+				config.save("keepSmgAmmo", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("smg", value)
+			end
+		end,
+	})
+
+	local keepArAmmo = autoSellSection:addSlider("keepArAmmo", {
+		title = "Keep AR Ammo",
+		description = "Keep up to this much Assault Rifle ammo and sell any excess.",
+		min = 0,
+		max = 480,
+		rounding = 0,
+		default = getCfg("keepArAmmo", 120),
+		callback = function(value)
+			if config then
+				config.save("keepArAmmo", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("ar", value)
+			end
+		end,
+	})
+
+	local keepPistolAmmo = autoSellSection:addSlider("keepPistolAmmo", {
+		title = "Keep Pistol Ammo",
+		description = "Keep up to this much Pistol ammo and sell any excess.",
+		min = 0,
+		max = 480,
+		rounding = 0,
+		default = getCfg("keepPistolAmmo", 60),
+		callback = function(value)
+			if config then
+				config.save("keepPistolAmmo", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("pistol", value)
+			end
+		end,
+	})
+
+	local keepSgAmmo = autoSellSection:addSlider("keepSgAmmo", {
+		title = "Keep SG Ammo",
+		description = "Keep up to this much Shotgun ammo and sell any excess.",
+		min = 0,
+		max = 240,
+		rounding = 0,
+		default = getCfg("keepSgAmmo", 32),
+		callback = function(value)
+			if config then
+				config.save("keepSgAmmo", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("sg", value)
+			end
+		end,
+	})
+
+	local keepMeds = autoSellSection:addSlider("keepMeds", {
+		title = "Keep Meds",
+		description = "Keep up to this many medical items (AFAK) and sell any excess.",
+		min = 0,
+		max = 20,
+		rounding = 0,
+		default = getCfg("keepMeds", 3),
+		callback = function(value)
+			if config then
+				config.save("keepMeds", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("meds", value)
+			end
+		end,
+	})
+
+	local keepArmor = autoSellSection:addSlider("keepArmor", {
+		title = "Keep Armor",
+		description = "Keep up to this many armor plates/vests and sell any excess.",
+		min = 0,
+		max = 20,
+		rounding = 0,
+		default = getCfg("keepArmor", 3),
+		callback = function(value)
+			if config then
+				config.save("keepArmor", value)
+			end
+			if autoSell and type(autoSell.setKeepLimit) == "function" then
+				autoSell.setKeepLimit("armor", value)
+			end
+		end,
+	})
+
 	return {
 		tab = itemsTab,
 		sections = {
 			hud = hudSection,
 			autoRoot = autoRootSection,
+			autoSell = autoSellSection,
 		},
 		controls = {
 			itemsHud = itemsHudToggle,
@@ -143,6 +281,14 @@ return function(window, autoRoot, itemHud, config)
 			rootRange = rootRange,
 			rootFilter = rootFilter,
 			rootMinValue = rootMinValue,
+			autoSell = autoSellToggle,
+			sellFilter = sellFilterDropdown,
+			keepSmgAmmo = keepSmgAmmo,
+			keepArAmmo = keepArAmmo,
+			keepPistolAmmo = keepPistolAmmo,
+			keepSgAmmo = keepSgAmmo,
+			keepMeds = keepMeds,
+			keepArmor = keepArmor,
 		},
 	}
 end
