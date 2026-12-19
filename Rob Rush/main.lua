@@ -71,12 +71,18 @@ local function initializeScript()
 	local instantEquip = import("functions/instantequip.lua")(services)
 	local autoEquip = import("functions/autoequip.lua")(services)
 	local fireCooldown = import("functions/firecooldown.lua")(services)
+	local noStun = import("functions/nostun.lua")(services)
+	local noFallDamage = import("functions/nofalldamage.lua")(services)
+	local noKnockback = import("functions/noknockback.lua")(services)
 
 	-- Apply saved config to modules before building the UI.
 	esp.setEnabled(config.get("espPlayers", false))
 	tracers.setEnabled(config.get("bulletTracers", false))
 	recoil.setEnabled(config.get("noRecoil", false))
 	spread.setEnabled(config.get("noSpread", false))
+	noStun.setEnabled(config.get("noStun", false))
+	noFallDamage.setEnabled(config.get("noFallDamage", false))
+	noKnockback.setEnabled(config.get("noKnockback", false))
 	instantEquip.setEnabled(config.get("instantEquip", false))
 	autoEquip.setEnabled(config.get("autoEquip", false))
 	fireCooldown.setPercent(config.get("fireCooldown", 100))
@@ -99,7 +105,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -141,6 +147,15 @@ local function initializeScript()
 		if fireCooldown and type(fireCooldown.destroy) == "function" then
 			fireCooldown.destroy()
 		end
+		if noStun and type(noStun.destroy) == "function" then
+			noStun.destroy()
+		end
+		if noFallDamage and type(noFallDamage.destroy) == "function" then
+			noFallDamage.destroy()
+		end
+		if noKnockback and type(noKnockback.destroy) == "function" then
+			noKnockback.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -166,6 +181,9 @@ local function initializeScript()
 		instantEquip = instantEquip,
 		autoEquip = autoEquip,
 		fireCooldown = fireCooldown,
+		noStun = noStun,
+		noFallDamage = noFallDamage,
+		noKnockback = noKnockback,
 		ui = ui,
 		destroy = destroy,
 	}

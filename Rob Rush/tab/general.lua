@@ -1,4 +1,4 @@
-return function(window, esp, recoil, spread, tracers, config)
+return function(window, esp, recoil, spread, tracers, noStun, noFallDamage, noKnockback, config)
 	local function getCfg(key, fallback)
 		if config and type(config.get) == "function" then
 			return config.get(key, fallback)
@@ -76,6 +76,48 @@ return function(window, esp, recoil, spread, tracers, config)
 		end,
 	})
 
+	local noStunToggle = combatSection:addToggle("noStun", {
+		title = "No Stun",
+		description = "Prevent ragdoll, tase, freeze, slow, and flash/blur stun effects.",
+		default = getCfg("noStun", false),
+		callback = function(state)
+			if config then
+				config.save("noStun", state)
+			end
+			if noStun and type(noStun.setEnabled) == "function" then
+				noStun.setEnabled(state)
+			end
+		end,
+	})
+
+	local noFallDamageToggle = combatSection:addToggle("noFallDamage", {
+		title = "No Fall Damage",
+		description = "Clamp terminal downward velocity before landing to prevent fall damage.",
+		default = getCfg("noFallDamage", false),
+		callback = function(state)
+			if config then
+				config.save("noFallDamage", state)
+			end
+			if noFallDamage and type(noFallDamage.setEnabled) == "function" then
+				noFallDamage.setEnabled(state)
+			end
+		end,
+	})
+
+	local noKnockbackToggle = combatSection:addToggle("noKnockback", {
+		title = "No Knockback",
+		description = "Strip external impulse movers and clamp sudden horizontal knockback.",
+		default = getCfg("noKnockback", false),
+		callback = function(state)
+			if config then
+				config.save("noKnockback", state)
+			end
+			if noKnockback and type(noKnockback.setEnabled) == "function" then
+				noKnockback.setEnabled(state)
+			end
+		end,
+	})
+
 	return {
 		tab = generalTab,
 		sections = {
@@ -87,6 +129,9 @@ return function(window, esp, recoil, spread, tracers, config)
 			bulletTracers = bulletTracers,
 			noRecoil = noRecoil,
 			noSpread = noSpread,
+			noStun = noStunToggle,
+			noFallDamage = noFallDamageToggle,
+			noKnockback = noKnockbackToggle,
 		},
 	}
 end
