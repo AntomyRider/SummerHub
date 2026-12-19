@@ -76,6 +76,7 @@ local function initializeScript()
 	local noKnockback = import("functions/noknockback.lua")(services)
 	local playerMod = import("functions/player.lua")(services)
 	local vehicleFly = import("functions/vehiclefly.lua")(services)
+	local vehicleTune = import("functions/vehicletune.lua")(services)
 
 	-- Apply saved config to modules before building the UI.
 	esp.setEnabled(config.get("espPlayers", false))
@@ -95,6 +96,10 @@ local function initializeScript()
 	playerMod.setJumpEnabled(config.get("customJump", false))
 	vehicleFly.setSpeed(config.get("vehicleFlySpeed", 100))
 	vehicleFly.setEnabled(config.get("vehicleFly", false))
+	vehicleTune.setSpeedPercent(config.get("vehicleSpeedBoost", 120))
+	vehicleTune.setAccelPercent(config.get("vehicleAccel", 150))
+	vehicleTune.setGripPercent(config.get("vehicleGrip", 150))
+	vehicleTune.setEnabled(config.get("vehicleTune", false))
 	instantEquip.setEnabled(config.get("instantEquip", false))
 	autoEquip.setEnabled(config.get("autoEquip", false))
 	fireCooldown.setPercent(config.get("fireCooldown", 100))
@@ -118,7 +123,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -175,6 +180,9 @@ local function initializeScript()
 		if vehicleFly and type(vehicleFly.destroy) == "function" then
 			vehicleFly.destroy()
 		end
+		if vehicleTune and type(vehicleTune.destroy) == "function" then
+			vehicleTune.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -205,6 +213,7 @@ local function initializeScript()
 		noKnockback = noKnockback,
 		player = playerMod,
 		vehicleFly = vehicleFly,
+		vehicleTune = vehicleTune,
 		ui = ui,
 		destroy = destroy,
 	}

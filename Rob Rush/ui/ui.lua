@@ -1,4 +1,4 @@
-return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, config, import)
+return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, vehicleTune, config, import)
 	local UI_URL = "https://raw.githubusercontent.com/AntomyRider/SummerHub/refs/heads/main/UI/Ios.lua"
 	local uiLib = assert(loadstring(services.httpGet(UI_URL), "UI/Ios.lua"))()
 
@@ -11,7 +11,7 @@ return function(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, 
 	local aimbotTab = import("tab/aimbot.lua")(window, aimbot, aura, targetHud, config)
 	local weaponTab = import("tab/weapon.lua")(window, instantEquip, autoEquip, fireCooldown, config)
 	local playerTab = import("tab/player.lua")(window, playerMod, config)
-	local vehicleTab = import("tab/vehicle.lua")(window, vehicleFly, config)
+	local vehicleTab = import("tab/vehicle.lua")(window, vehicleFly, vehicleTune, config)
 	local settingTab = import("tab/setting.lua")(window, fpsBoost, config)
 	local itemsTab = import("tab/items.lua")(window, autoRoot, itemHud, config)
 
