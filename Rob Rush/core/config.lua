@@ -16,8 +16,6 @@ return function(services)
 		noStun = false,
 		noFallDamage = false,
 		noKnockback = false,
-		customSpeed = false,
-		customJump = false,
 		vehicleFly = false,
 		vehicleFlySpeed = 100,
 		vehicleTune = false,

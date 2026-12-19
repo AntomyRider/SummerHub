@@ -8,7 +8,7 @@ return function(window, playerMod, config)
 
 	local defaultSpeed = (playerMod and type(playerMod.getDefaultSpeed) == "function")
 		and playerMod.getDefaultSpeed()
-		or 12
+		or 13
 	local defaultJump = (playerMod and type(playerMod.getDefaultJumpHeight) == "function")
 		and playerMod.getDefaultJumpHeight()
 		or 6.9
@@ -23,23 +23,9 @@ return function(window, playerMod, config)
 		title = "Movement",
 	})
 
-	local customSpeedToggle = movementSection:addToggle("customSpeed", {
-		title = "Custom Speed",
-		description = "Override character WalkSpeed with your custom value.",
-		default = getCfg("customSpeed", false),
-		callback = function(state)
-			if config then
-				config.save("customSpeed", state)
-			end
-			if playerMod and type(playerMod.setSpeedEnabled) == "function" then
-				playerMod.setSpeedEnabled(state)
-			end
-		end,
-	})
-
 	local walkSpeedSlider = movementSection:addSlider("walkSpeed", {
 		title = "Walk Speed",
-		description = "Custom WalkSpeed value (default matches your game character).",
+		description = "Flat movement speed across all stances (21-24 recommended to avoid server rubberband).",
 		min = 8,
 		max = 100,
 		rounding = 0,
@@ -50,20 +36,6 @@ return function(window, playerMod, config)
 			end
 			if playerMod and type(playerMod.setWalkSpeed) == "function" then
 				playerMod.setWalkSpeed(value)
-			end
-		end,
-	})
-
-	local customJumpToggle = movementSection:addToggle("customJump", {
-		title = "Custom Jump Height",
-		description = "Override character JumpHeight with your custom value.",
-		default = getCfg("customJump", false),
-		callback = function(state)
-			if config then
-				config.save("customJump", state)
-			end
-			if playerMod and type(playerMod.setJumpEnabled) == "function" then
-				playerMod.setJumpEnabled(state)
 			end
 		end,
 	})
@@ -92,9 +64,7 @@ return function(window, playerMod, config)
 			movement = movementSection,
 		},
 		controls = {
-			customSpeed = customSpeedToggle,
 			walkSpeed = walkSpeedSlider,
-			customJump = customJumpToggle,
 			jumpHeight = jumpHeightSlider,
 		},
 	}

@@ -92,8 +92,6 @@ local function initializeScript()
 	if config.get("jumpHeight") ~= nil then
 		playerMod.setJumpHeight(config.get("jumpHeight"))
 	end
-	playerMod.setSpeedEnabled(config.get("customSpeed", false))
-	playerMod.setJumpEnabled(config.get("customJump", false))
 	vehicleFly.setSpeed(config.get("vehicleFlySpeed", 100))
 	vehicleFly.setEnabled(config.get("vehicleFly", false))
 	vehicleTune.setSpeedPercent(config.get("vehicleSpeedBoost", 120))

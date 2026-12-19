@@ -3,11 +3,10 @@ return function(services)
 	local FALLBACK_WALK_SPEED = 13
 	local FALLBACK_JUMP_HEIGHT = 6.9
 	local FALLBACK_JUMP_POWER = 19.64
+	local CUSTOM_GROUND_ACCEL = 60
 
 	-- State.
 	local PlayerMod = {}
-	local speedEnabled = false
-	local jumpEnabled = false
 	local defaultsCaptured = false
 	local defaultWalkSpeed = FALLBACK_WALK_SPEED
 	local defaultJumpHeight = FALLBACK_JUMP_HEIGHT
@@ -56,6 +55,14 @@ return function(services)
 		return out
 	end
 
+	local function isSpeedCustom()
+		return math.abs(walkSpeed - math.floor(defaultWalkSpeed + 0.5)) >= 0.1
+	end
+
+	local function isJumpCustom()
+		return math.abs(jumpHeight - (math.floor(defaultJumpHeight * 10 + 0.5) / 10)) >= 0.05
+	end
+
 	-- Locate Animate's RenderStepped upvalue tables (jump physics + locomotion speeds).
 	local function getAnimatePatch(character)
 		if animatePatch and patchedCharacter == character then
@@ -92,6 +99,8 @@ return function(services)
 								jumpTable = {
 									tbl = val,
 									origV0 = val.V0,
+									origGroundAccel = val.GROUND_ACCEL,
+									origSprintCooldown = val.SPRINT_COOLDOWN,
 								}
 							elseif type(val.jog) == "number" and type(val.sprint) == "number" and val.jog > 1 then
 								table.insert(speedTables, {
@@ -134,41 +143,61 @@ return function(services)
 		return math.sqrt(2 * gravity * jumpHeight)
 	end
 
+	-- Apply flat speed across all movement modes so sprint never multiplies past the server cap.
 	local function applySpeedPatch(character)
-		local patch = getAnimatePatch(character)
-		if not patch then
-			return
-		end
+		local custom = isSpeedCustom()
+		services.customWalkSpeed = custom and walkSpeed or nil
 
-		for _, entry in ipairs(patch.speeds) do
-			local tbl = entry.tbl
-			local orig = entry.orig
-			if speedEnabled then
-				local baseJog = (orig.jog and orig.jog > 0) and orig.jog or FALLBACK_WALK_SPEED
-				local ratio = walkSpeed / baseJog
-				for key, origVal in pairs(orig) do
-					tbl[key] = origVal * ratio
+		local patch = getAnimatePatch(character)
+		if patch then
+			for _, entry in ipairs(patch.speeds) do
+				local tbl = entry.tbl
+				local orig = entry.orig
+				if custom then
+					for key in pairs(orig) do
+						tbl[key] = walkSpeed
+					end
+				else
+					for key, origVal in pairs(orig) do
+						tbl[key] = origVal
+					end
 				end
-			else
-				for key, origVal in pairs(orig) do
-					tbl[key] = origVal
+			end
+
+			if patch.jump and patch.jump.tbl then
+				local jtbl = patch.jump.tbl
+				if custom then
+					if type(patch.jump.origGroundAccel) == "number" then
+						jtbl.GROUND_ACCEL = CUSTOM_GROUND_ACCEL
+					end
+					if type(patch.jump.origSprintCooldown) == "number" then
+						jtbl.SPRINT_COOLDOWN = 0
+					end
+				else
+					if type(patch.jump.origGroundAccel) == "number" then
+						jtbl.GROUND_ACCEL = patch.jump.origGroundAccel
+					end
+					if type(patch.jump.origSprintCooldown) == "number" then
+						jtbl.SPRINT_COOLDOWN = patch.jump.origSprintCooldown
+					end
 				end
 			end
 		end
 
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 		if humanoid and humanoid.SeatPart == nil then
-			humanoid.WalkSpeed = speedEnabled and walkSpeed or defaultWalkSpeed
+			humanoid.WalkSpeed = custom and walkSpeed or defaultWalkSpeed
 		end
 	end
 
 	local function applyJumpPatch(character)
+		local custom = isJumpCustom()
 		local patch = getAnimatePatch(character)
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid") or nil
 
 		if patch and patch.jump and patch.jump.tbl then
 			local jtbl = patch.jump.tbl
-			if jumpEnabled then
+			if custom then
 				local targetVy = getTargetJumpVelocity(patch)
 				jtbl.V0 = targetVy / math.max(jtbl.M, 0.001)
 				if humanoid then
@@ -188,7 +217,7 @@ return function(services)
 		end
 
 		if humanoid then
-			if jumpEnabled then
+			if custom then
 				local targetVy = getTargetJumpVelocity(nil)
 				humanoid.UseJumpPower = true
 				humanoid.JumpPower = targetVy
@@ -233,37 +262,25 @@ return function(services)
 			captureDefaults(humanoid)
 		end
 
-		-- Re-apply patches after Animate initializes its RenderStepped callback.
-		task.defer(function()
-			if character.Parent and (speedEnabled or jumpEnabled) then
-				if speedEnabled then
-					applySpeedPatch(character)
-				end
-				if jumpEnabled then
-					applyJumpPatch(character)
-				end
+		local function reapply()
+			if character.Parent then
+				applySpeedPatch(character)
+				applyJumpPatch(character)
 			end
-		end)
-		task.delay(0.6, function()
-			if character.Parent and (speedEnabled or jumpEnabled) then
-				if speedEnabled then
-					applySpeedPatch(character)
-				end
-				if jumpEnabled then
-					applyJumpPatch(character)
-				end
-			end
-		end)
+		end
+
+		task.defer(reapply)
+		task.delay(0.6, reapply)
 
 		stateConn = humanoid.StateChanged:Connect(function(_, newState)
-			if not jumpEnabled or humanoid.SeatPart ~= nil then
+			if not isJumpCustom() or humanoid.SeatPart ~= nil then
 				return
 			end
 			if newState == Enum.HumanoidStateType.Jumping then
 				local hrp = character:FindFirstChild("HumanoidRootPart")
 				applyJumpVelocity(character, hrp)
 				task.defer(function()
-					if jumpEnabled and humanoid.Health > 0 and humanoid.SeatPart == nil then
+					if isJumpCustom() and humanoid.Health > 0 and humanoid.SeatPart == nil then
 						applyJumpVelocity(character, character:FindFirstChild("HumanoidRootPart"))
 					end
 				end)
@@ -271,34 +288,13 @@ return function(services)
 		end)
 	end
 
-	local function syncBindings()
-		services.customWalkSpeed = speedEnabled and walkSpeed or nil
-
-		local character = services.getCharacter()
-		if character then
-			applySpeedPatch(character)
-			applyJumpPatch(character)
-		end
-
-		if speedEnabled or jumpEnabled then
-			if localPlayer and not charAddedConn then
-				charAddedConn = localPlayer.CharacterAdded:Connect(function(newChar)
-					bindCharacter(newChar)
-				end)
-			end
-			if character and not stateConn then
-				bindCharacter(character)
-			end
-			return
-		end
-
-		if stateConn then
-			stateConn:Disconnect()
-			stateConn = nil
-		end
-		if charAddedConn then
-			charAddedConn:Disconnect()
-			charAddedConn = nil
+	if localPlayer then
+		charAddedConn = localPlayer.CharacterAdded:Connect(function(newChar)
+			bindCharacter(newChar)
+		end)
+		local currentChar = services.getCharacter()
+		if currentChar then
+			bindCharacter(currentChar)
 		end
 	end
 
@@ -320,59 +316,50 @@ return function(services)
 		return math.floor(defaultJumpHeight * 10 + 0.5) / 10
 	end
 
-	---Enable or disable custom WalkSpeed.
-	function PlayerMod.setSpeedEnabled(state)
-		local nextState = state == true
-		if speedEnabled == nextState then
-			return
-		end
-		speedEnabled = nextState
-		syncBindings()
-	end
-
-	---Set custom WalkSpeed (clamped between 8 and 100).
+	---Set custom WalkSpeed (clamped between 8 and 100) and apply immediately.
 	function PlayerMod.setWalkSpeed(value)
 		local num = tonumber(value)
 		if num then
 			walkSpeed = math.clamp(num, 8, 100)
-			if speedEnabled then
-				services.customWalkSpeed = walkSpeed
-				local character = services.getCharacter()
-				if character then
-					applySpeedPatch(character)
-				end
+			local character = services.getCharacter()
+			if character then
+				applySpeedPatch(character)
 			end
 		end
 	end
 
-	---Enable or disable custom JumpHeight.
-	function PlayerMod.setJumpEnabled(state)
-		local nextState = state == true
-		if jumpEnabled == nextState then
-			return
-		end
-		jumpEnabled = nextState
-		syncBindings()
-	end
-
-	---Set custom JumpHeight in studs (clamped between 4 and 100).
+	---Set custom JumpHeight in studs (clamped between 4 and 100) and apply immediately.
 	function PlayerMod.setJumpHeight(value)
 		local num = tonumber(value)
 		if num then
 			jumpHeight = math.clamp(num, 4, 100)
-			if jumpEnabled then
-				local character = services.getCharacter()
-				if character then
-					applyJumpPatch(character)
-				end
+			local character = services.getCharacter()
+			if character then
+				applyJumpPatch(character)
 			end
 		end
 	end
 
 	---Restore default movement values and stop active listeners.
 	function PlayerMod.destroy()
-		PlayerMod.setSpeedEnabled(false)
-		PlayerMod.setJumpEnabled(false)
+		if stateConn then
+			stateConn:Disconnect()
+			stateConn = nil
+		end
+		if charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+
+		walkSpeed = math.floor(defaultWalkSpeed + 0.5)
+		jumpHeight = math.floor(defaultJumpHeight * 10 + 0.5) / 10
+		services.customWalkSpeed = nil
+
+		local character = services.getCharacter()
+		if character then
+			applySpeedPatch(character)
+			applyJumpPatch(character)
+		end
 	end
 
 	return PlayerMod
