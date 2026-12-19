@@ -1,8 +1,5 @@
 return function(services)
 	-- Constants.
-	local MIN_WALK_SPEED = 16
-	local DEFAULT_JUMP_POWER = 50
-	local DEFAULT_JUMP_HEIGHT = 7.2
 	local STUN_STATES = {
 		Enum.HumanoidStateType.Ragdoll,
 		Enum.HumanoidStateType.FallingDown,
@@ -166,16 +163,6 @@ return function(services)
 		end
 		if not humanoid.AutoRotate then
 			humanoid.AutoRotate = true
-		end
-		if humanoid.WalkSpeed < MIN_WALK_SPEED then
-			humanoid.WalkSpeed = MIN_WALK_SPEED
-		end
-		if humanoid.UseJumpPower then
-			if humanoid.JumpPower <= 0 then
-				humanoid.JumpPower = DEFAULT_JUMP_POWER
-			end
-		elseif humanoid.JumpHeight <= 0 then
-			humanoid.JumpHeight = DEFAULT_JUMP_HEIGHT
 		end
 
 		local hrp = character:FindFirstChild("HumanoidRootPart")

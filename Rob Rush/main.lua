@@ -74,6 +74,7 @@ local function initializeScript()
 	local noStun = import("functions/nostun.lua")(services)
 	local noFallDamage = import("functions/nofalldamage.lua")(services)
 	local noKnockback = import("functions/noknockback.lua")(services)
+	local playerMod = import("functions/player.lua")(services)
 
 	-- Apply saved config to modules before building the UI.
 	esp.setEnabled(config.get("espPlayers", false))
@@ -83,6 +84,14 @@ local function initializeScript()
 	noStun.setEnabled(config.get("noStun", false))
 	noFallDamage.setEnabled(config.get("noFallDamage", false))
 	noKnockback.setEnabled(config.get("noKnockback", false))
+	if config.get("walkSpeed") ~= nil then
+		playerMod.setWalkSpeed(config.get("walkSpeed"))
+	end
+	if config.get("jumpHeight") ~= nil then
+		playerMod.setJumpHeight(config.get("jumpHeight"))
+	end
+	playerMod.setSpeedEnabled(config.get("customSpeed", false))
+	playerMod.setJumpEnabled(config.get("customJump", false))
 	instantEquip.setEnabled(config.get("instantEquip", false))
 	autoEquip.setEnabled(config.get("autoEquip", false))
 	fireCooldown.setPercent(config.get("fireCooldown", 100))
@@ -105,7 +114,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -156,6 +165,9 @@ local function initializeScript()
 		if noKnockback and type(noKnockback.destroy) == "function" then
 			noKnockback.destroy()
 		end
+		if playerMod and type(playerMod.destroy) == "function" then
+			playerMod.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -184,6 +196,7 @@ local function initializeScript()
 		noStun = noStun,
 		noFallDamage = noFallDamage,
 		noKnockback = noKnockback,
+		player = playerMod,
 		ui = ui,
 		destroy = destroy,
 	}

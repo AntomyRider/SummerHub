@@ -2,35 +2,10 @@ return function(services)
 	-- Constants.
 	local MIN_BASE_SPEED = 16
 	local KNOCKBACK_SPEED_MULT = 1.65
-	local MOVER_CLASSES = {
-		BodyVelocity = true,
-		BodyForce = true,
-		BodyThrust = true,
-		BodyAngularVelocity = true,
-		LinearVelocity = true,
-		VectorForce = true,
-		AngularVelocity = true,
-	}
 
 	-- State.
 	local NoKnockback = {}
 	local enabled = false
-	local charAddedConn = nil
-	local descendantConn = nil
-
-	local localPlayer = services.getPlayer()
-
-	local function isKnockbackMover(inst)
-		return inst and MOVER_CLASSES[inst.ClassName] == true
-	end
-
-	local function removeExternalMovers(character)
-		for _, inst in ipairs(character:GetDescendants()) do
-			if isKnockbackMover(inst) then
-				pcall(inst.Destroy, inst)
-			end
-		end
-	end
 
 	local function stepNoKnockback()
 		if not enabled then
@@ -59,32 +34,7 @@ return function(services)
 		end
 	end
 
-	local function bindCharacter(character)
-		if descendantConn then
-			descendantConn:Disconnect()
-			descendantConn = nil
-		end
-		if not enabled or not character then
-			return
-		end
-
-		descendantConn = character.DescendantAdded:Connect(function(inst)
-			if not enabled then
-				return
-			end
-			local humanoid = character:FindFirstChildOfClass("Humanoid")
-			if humanoid and humanoid.SeatPart ~= nil then
-				return
-			end
-			if isKnockbackMover(inst) then
-				pcall(inst.Destroy, inst)
-			end
-		end)
-
-		removeExternalMovers(character)
-	end
-
-	---Enable No Knockback by stripping external force movers and clamping impulse velocity.
+	---Enable No Knockback by blocking push events and clamping impulse velocity.
 	function NoKnockback.enable()
 		if enabled then
 			return
@@ -95,16 +45,6 @@ return function(services)
 			services.setCharacterEventFilter("no_knockback", function(action)
 				return action == "push"
 			end)
-		end
-
-		if localPlayer then
-			charAddedConn = localPlayer.CharacterAdded:Connect(function(character)
-				bindCharacter(character)
-			end)
-			local currentChar = services.getCharacter()
-			if currentChar then
-				bindCharacter(currentChar)
-			end
 		end
 
 		if services.Threads then
@@ -122,14 +62,6 @@ return function(services)
 
 		if services.Threads then
 			services.Threads.stop("no_knockback")
-		end
-		if charAddedConn then
-			charAddedConn:Disconnect()
-			charAddedConn = nil
-		end
-		if descendantConn then
-			descendantConn:Disconnect()
-			descendantConn = nil
 		end
 	end
 

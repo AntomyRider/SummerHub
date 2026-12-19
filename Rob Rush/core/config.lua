@@ -16,6 +16,8 @@ return function(services)
 		noStun = false,
 		noFallDamage = false,
 		noKnockback = false,
+		customSpeed = false,
+		customJump = false,
 		instantEquip = false,
 		autoEquip = false,
 		fireCooldown = 100,
