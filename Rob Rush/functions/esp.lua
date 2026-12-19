@@ -245,13 +245,6 @@ return function(services)
 		return nil
 	end
 
-	local function syncValuePosition(entry)
-		if not entry or not entry.valueLabel or not entry.weaponIcon then
-			return
-		end
-		entry.valueLabel.Position = entry.weaponIcon.Visible and UDim2.fromOffset(0, 54) or UDim2.fromOffset(0, 29)
-	end
-
 	local function updateWeaponDisplay(player, character)
 		local entry = billboards[player]
 		if not entry or not entry.weaponIcon then
@@ -268,7 +261,6 @@ return function(services)
 			entry.weaponIcon.Image = ""
 			entry.weaponIcon.Visible = false
 		end
-		syncValuePosition(entry)
 	end
 
 	local function sumEncodedWorth(loot, rawStr)
@@ -329,16 +321,42 @@ return function(services)
 		return "$" .. tostring(math.floor(amount + 0.5))
 	end
 
+	local function escapeRichText(text)
+		return tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+	end
+
+	local function formatNameWithDistance(player, character, carriedValue)
+		if not player then
+			return ""
+		end
+
+		local displayName = escapeRichText(player.DisplayName)
+		local valueAmount = carriedValue or 0
+		local valueColor = (valueAmount > 0) and "#FFDC5F" or "#A5A5AF"
+		local text = displayName .. string.format(' • <font color="%s">%s</font>', valueColor, formatMoney(valueAmount))
+
+		local localRoot = services.getRootPart and services.getRootPart(localPlayer) or nil
+		local camera = services.Workspace and services.Workspace.CurrentCamera or nil
+		local localPos = (localRoot and localRoot.Position) or (camera and camera.CFrame.Position) or nil
+		local targetPart = character and (character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")) or nil
+
+		if localPos and targetPart and targetPart:IsA("BasePart") then
+			local dist = math.floor((targetPart.Position - localPos).Magnitude + 0.5)
+			text = text .. " • " .. tostring(dist) .. "m"
+		end
+
+		return text
+	end
+
 	local function updateValueDisplay(player)
 		local entry = billboards[player]
-		if not entry or not entry.valueLabel then
+		if not entry or not entry.nameLabel then
 			return
 		end
 
 		local total = resolvePlayerCarriedValue(player)
-		entry.valueLabel.Text = formatMoney(total)
-		entry.valueLabel.TextColor3 = (total > 0) and Color3.fromRGB(255, 220, 95) or Color3.fromRGB(165, 165, 175)
-		syncValuePosition(entry)
+		entry.carriedValue = total
+		entry.nameLabel.Text = formatNameWithDistance(player, services.getCharacter(player), total)
 	end
 
 	local function bindPlayerValue(player)
@@ -386,24 +404,6 @@ return function(services)
 		updateWeaponDisplay(player, character)
 	end
 
-	local function formatNameWithDistance(player, character)
-		if not player then
-			return ""
-		end
-
-		local localRoot = services.getRootPart and services.getRootPart(localPlayer) or nil
-		local camera = services.Workspace and services.Workspace.CurrentCamera or nil
-		local localPos = (localRoot and localRoot.Position) or (camera and camera.CFrame.Position) or nil
-		local targetPart = character and (character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Head")) or nil
-
-		if localPos and targetPart and targetPart:IsA("BasePart") then
-			local dist = math.floor((targetPart.Position - localPos).Magnitude + 0.5)
-			return player.DisplayName .. " • " .. tostring(dist) .. "m"
-		end
-
-		return player.DisplayName
-	end
-
 	local function updateAllDistances()
 		if not enabled then
 			return
@@ -411,7 +411,7 @@ return function(services)
 
 		for player, entry in pairs(billboards) do
 			if entry and entry.nameLabel and entry.nameLabel.Parent then
-				entry.nameLabel.Text = formatNameWithDistance(player, services.getCharacter(player))
+				entry.nameLabel.Text = formatNameWithDistance(player, services.getCharacter(player), entry.carriedValue)
 			end
 		end
 	end
@@ -427,7 +427,7 @@ return function(services)
 		if not entry or not entry.gui or not entry.gui.Parent then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = player.Name .. "_Tag"
-			gui.Size = UDim2.fromOffset(160, 70)
+			gui.Size = UDim2.fromOffset(220, 56)
 			gui.StudsOffset = BILLBOARD_OFFSET
 			gui.AlwaysOnTop = true
 			gui.ResetOnSpawn = false
@@ -442,6 +442,7 @@ return function(services)
 			nameLabel.BackgroundTransparency = 1
 			nameLabel.Font = Enum.Font.GothamBold
 			nameLabel.TextSize = 12
+			nameLabel.RichText = true
 			nameLabel.TextStrokeTransparency = 0.3
 			nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
 			nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -502,33 +503,20 @@ return function(services)
 			weaponIcon.Visible = false
 			weaponIcon.Parent = gui
 
-			local valueLabel = Instance.new("TextLabel")
-			valueLabel.Name = "ValueLabel"
-			valueLabel.Size = UDim2.new(1, 0, 0, 14)
-			valueLabel.Position = UDim2.fromOffset(0, 54)
-			valueLabel.BackgroundTransparency = 1
-			valueLabel.Font = Enum.Font.GothamBold
-			valueLabel.TextSize = 11
-			valueLabel.TextColor3 = Color3.fromRGB(255, 220, 95)
-			valueLabel.TextStrokeTransparency = 0.35
-			valueLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
-			valueLabel.Text = "$0"
-			valueLabel.Parent = gui
-
 			entry = {
 				gui = gui,
 				nameLabel = nameLabel,
 				hpFill = hpFill,
 				hpLabel = hpLabel,
 				weaponIcon = weaponIcon,
-				valueLabel = valueLabel,
+				carriedValue = 0,
 			}
 			billboards[player] = entry
 		end
 
 		entry.gui.Adornee = adornee
 		entry.gui.Enabled = true
-		entry.nameLabel.Text = formatNameWithDistance(player, character)
+		entry.nameLabel.Text = formatNameWithDistance(player, character, entry.carriedValue)
 		entry.nameLabel.TextColor3 = colors.text
 
 		bindHumanoidHealth(player, character)

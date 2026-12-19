@@ -8,7 +8,7 @@ return function(window, esp, recoil, spread, tracers, noStun, noFallDamage, noKn
 
 	local generalTab = window:addTab({
 		title = "General",
-		icon = "eye",
+		icon = "home",
 		category = "General",
 	})
 
