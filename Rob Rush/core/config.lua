@@ -18,6 +18,8 @@ return function(services)
 		noKnockback = false,
 		customSpeed = false,
 		customJump = false,
+		vehicleFly = false,
+		vehicleFlySpeed = 100,
 		instantEquip = false,
 		autoEquip = false,
 		fireCooldown = 100,

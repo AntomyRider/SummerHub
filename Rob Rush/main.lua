@@ -75,6 +75,7 @@ local function initializeScript()
 	local noFallDamage = import("functions/nofalldamage.lua")(services)
 	local noKnockback = import("functions/noknockback.lua")(services)
 	local playerMod = import("functions/player.lua")(services)
+	local vehicleFly = import("functions/vehiclefly.lua")(services)
 
 	-- Apply saved config to modules before building the UI.
 	esp.setEnabled(config.get("espPlayers", false))
@@ -92,6 +93,8 @@ local function initializeScript()
 	end
 	playerMod.setSpeedEnabled(config.get("customSpeed", false))
 	playerMod.setJumpEnabled(config.get("customJump", false))
+	vehicleFly.setSpeed(config.get("vehicleFlySpeed", 100))
+	vehicleFly.setEnabled(config.get("vehicleFly", false))
 	instantEquip.setEnabled(config.get("instantEquip", false))
 	autoEquip.setEnabled(config.get("autoEquip", false))
 	fireCooldown.setPercent(config.get("fireCooldown", 100))
@@ -114,7 +117,7 @@ local function initializeScript()
 	autoRoot.setEnabled(config.get("autoRoot", false))
 	itemHud.setEnabled(config.get("itemsHud", false))
 
-	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, config, import)
+	local ui = import("ui/ui.lua")(services, esp, recoil, spread, tracers, aimbot, aura, fpsBoost, targetHud, autoRoot, itemHud, instantEquip, autoEquip, fireCooldown, noStun, noFallDamage, noKnockback, playerMod, vehicleFly, config, import)
 
 	local function destroy()
 		if esp and type(esp.destroy) == "function" then
@@ -168,6 +171,9 @@ local function initializeScript()
 		if playerMod and type(playerMod.destroy) == "function" then
 			playerMod.destroy()
 		end
+		if vehicleFly and type(vehicleFly.destroy) == "function" then
+			vehicleFly.destroy()
+		end
 		if ui and type(ui.destroy) == "function" then
 			ui.destroy()
 		end
@@ -197,6 +203,7 @@ local function initializeScript()
 		noFallDamage = noFallDamage,
 		noKnockback = noKnockback,
 		player = playerMod,
+		vehicleFly = vehicleFly,
 		ui = ui,
 		destroy = destroy,
 	}
