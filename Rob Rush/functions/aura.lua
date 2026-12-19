@@ -3,6 +3,24 @@ return function(services, tracers)
 	local HEAD_CANDIDATES = { "Head", "UpperTorso", "Torso" }
 	local BODY_CANDIDATES = { "UpperTorso", "Torso", "LowerTorso", "Head" }
 	local FX_FOLDERS = { "RRVfx", "RRInteractFx", "RRAmbient" }
+	local SHOOT_ANIM_PATTERNS = { "shoot", "fire", "shot", "recoil", "attack" }
+	local IGNORE_ANIM_PATTERNS = {
+		"reload",
+		"equip",
+		"unequip",
+		"draw",
+		"holster",
+		"idle",
+		"hold",
+		"aim",
+		"ads",
+		"walk",
+		"run",
+		"sprint",
+		"crouch",
+		"inspect",
+	}
+	local MANUAL_SHOT_WINDOW = 0.25
 
 	-- State.
 	local Aura = {}
@@ -11,6 +29,14 @@ return function(services, tracers)
 	local priorityMode = "Lowest HP"
 	local range = 80
 	local lastShotAt = 0
+	local boundAnimator = nil
+	local charAddedConn = nil
+	local animPlayedConn = nil
+	local trackCache = {}
+	local searchedWeapons = {}
+	local capturedAnimIds = {}
+	local lastManualShotAt = 0
+	local isPlayingAuraAnim = false
 
 	local localPlayer = services.getPlayer()
 
@@ -188,6 +214,298 @@ return function(services, tracers)
 		return bestStanding or bestDowned
 	end
 
+	-- Normalize numbers, asset strings, or Animation instances into an rbxassetid string.
+	local function normalizeAnimId(value)
+		if typeof(value) == "Instance" and value:IsA("Animation") then
+			return value.AnimationId ~= "" and value.AnimationId or nil
+		end
+		if type(value) == "number" and value >= 100000 then
+			return "rbxassetid://" .. tostring(math.floor(value))
+		end
+		if type(value) == "string" then
+			if string.match(value, "^rbxassetid://%d+") or string.match(value, "^https?://.*id=%d+") then
+				return value
+			end
+			if string.match(value, "^%d+$") and (tonumber(value) or 0) >= 100000 then
+				return "rbxassetid://" .. value
+			end
+		end
+		return nil
+	end
+
+	local function matchesAny(text, patterns)
+		local lowered = string.lower(tostring(text))
+		for _, pat in ipairs(patterns) do
+			if string.find(lowered, pat, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isShootName(name)
+		return matchesAny(name, SHOOT_ANIM_PATTERNS) and not matchesAny(name, IGNORE_ANIM_PATTERNS)
+	end
+
+	local function isActionPriority(priority)
+		return priority == Enum.AnimationPriority.Action
+			or priority == Enum.AnimationPriority.Action2
+			or priority == Enum.AnimationPriority.Action3
+			or priority == Enum.AnimationPriority.Action4
+	end
+
+	-- Recursively inspect weapon config tables for a shoot animation ID.
+	local function findAnimIdInConfig(tbl, depth)
+		if type(tbl) ~= "table" or depth > 3 then
+			return nil
+		end
+
+		for key, value in pairs(tbl) do
+			if type(key) == "string" then
+				if isShootName(key) then
+					local animId = normalizeAnimId(value)
+					if animId then
+						return animId
+					end
+				end
+				if type(value) == "table" then
+					local lowered = string.lower(key)
+					if isShootName(key) or string.find(lowered, "anim", 1, true) then
+						local nested = findAnimIdInConfig(value, depth + 1)
+						if nested then
+							return nested
+						end
+					end
+				end
+			end
+		end
+
+		return nil
+	end
+
+	-- Search character, camera, and weapon folders for a matching Animation instance.
+	local function findAnimIdInHierarchy(character, weapon)
+		local loweredWeapon = type(weapon) == "string" and string.lower(weapon) or nil
+		local roots = {
+			character,
+			services.Workspace.CurrentCamera,
+			services.ReplicatedStorage:FindFirstChild("RobRushWeapons"),
+			services.ReplicatedStorage:FindFirstChild("RobRushCharacter"),
+		}
+
+		local fallbackId = nil
+		for _, root in ipairs(roots) do
+			if root then
+				for _, inst in ipairs(root:GetDescendants()) do
+					if inst:IsA("Animation") and inst.AnimationId ~= "" and isShootName(inst.Name) then
+						if loweredWeapon and string.find(string.lower(inst:GetFullName()), loweredWeapon, 1, true) then
+							return inst.AnimationId
+						end
+						if not fallbackId then
+							fallbackId = inst.AnimationId
+						end
+					end
+				end
+			end
+		end
+
+		return fallbackId
+	end
+
+	-- Scan GC tables for an already-loaded shoot AnimationTrack when hierarchy/config lack one.
+	local function findTrackInGc(weapon)
+		if type(getgc) ~= "function" then
+			return nil
+		end
+
+		local ok, objects = pcall(getgc, true)
+		if not ok or type(objects) ~= "table" then
+			return nil
+		end
+
+		local loweredWeapon = type(weapon) == "string" and string.lower(weapon) or nil
+		local fallbackTrack = nil
+
+		for _, obj in ipairs(objects) do
+			if type(obj) == "table" then
+				local tableMentionsWeapon = false
+				if loweredWeapon then
+					for _, val in pairs(obj) do
+						if type(val) == "string" and string.find(string.lower(val), loweredWeapon, 1, true) then
+							tableMentionsWeapon = true
+							break
+						end
+					end
+				end
+
+				for key, val in pairs(obj) do
+					if typeof(val) == "Instance" and val:IsA("AnimationTrack") then
+						local anim = val.Animation
+						if anim and anim.AnimationId ~= "" and (isShootName(key) or isShootName(val.Name)) then
+							local trackMentionsWeapon = loweredWeapon
+								and string.find(string.lower(val.Name), loweredWeapon, 1, true) ~= nil
+							if tableMentionsWeapon or trackMentionsWeapon then
+								return val
+							end
+							if not fallbackTrack then
+								fallbackTrack = val
+							end
+						end
+					end
+				end
+			end
+		end
+
+		return fallbackTrack
+	end
+
+	local function loadTrackFromId(animator, animId)
+		if not animator or type(animId) ~= "string" or animId == "" then
+			return nil
+		end
+
+		local anim = Instance.new("Animation")
+		anim.AnimationId = animId
+
+		local okLoad, track = pcall(animator.LoadAnimation, animator, anim)
+		if not okLoad or not track then
+			return nil
+		end
+
+		pcall(function()
+			track.Priority = Enum.AnimationPriority.Action
+		end)
+		return track
+	end
+
+	local function unbindAnimator()
+		if animPlayedConn then
+			animPlayedConn:Disconnect()
+			animPlayedConn = nil
+		end
+		boundAnimator = nil
+		table.clear(trackCache)
+		table.clear(searchedWeapons)
+	end
+
+	-- Listen to AnimationPlayed around manual shots to capture the exact shoot AnimationId per weapon.
+	local function bindAnimator(character)
+		unbindAnimator()
+		if not enabled or not character then
+			return
+		end
+
+		local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 3)
+		if not humanoid then
+			return
+		end
+
+		local animator = humanoid:FindFirstChildOfClass("Animator") or humanoid
+		boundAnimator = animator
+
+		if not animator:IsA("Animator") then
+			return
+		end
+
+		animPlayedConn = animator.AnimationPlayed:Connect(function(track)
+			if not enabled or isPlayingAuraAnim then
+				return
+			end
+			if (os.clock() - lastManualShotAt) > MANUAL_SHOT_WINDOW then
+				return
+			end
+			if not track or not track.Animation or track.Animation.AnimationId == "" then
+				return
+			end
+			if not (isActionPriority(track.Priority) or isShootName(track.Name)) then
+				return
+			end
+
+			local currentWeapon = character:GetAttribute("Weapon")
+			if type(currentWeapon) ~= "string" or currentWeapon == "" then
+				return
+			end
+
+			local animId = track.Animation.AnimationId
+			capturedAnimIds[currentWeapon] = animId
+
+			local cached = trackCache[currentWeapon]
+			if not cached or cached.animId ~= animId then
+				local loaded = loadTrackFromId(animator, animId)
+				if loaded then
+					trackCache[currentWeapon] = {
+						track = loaded,
+						animId = animId,
+						fromCapture = true,
+					}
+				end
+			end
+		end)
+	end
+
+	-- Resolve and play the weapon's shoot animation when Aura fires.
+	local function playShootAnimation(character, humanoid, weapon, cfg)
+		local animator = humanoid:FindFirstChildOfClass("Animator") or humanoid
+		if animator ~= boundAnimator and character then
+			bindAnimator(character)
+			animator = humanoid:FindFirstChildOfClass("Animator") or humanoid
+		end
+
+		local capturedId = capturedAnimIds[weapon]
+		if capturedId and (not trackCache[weapon] or trackCache[weapon].animId ~= capturedId) then
+			local loaded = loadTrackFromId(animator, capturedId)
+			if loaded then
+				trackCache[weapon] = {
+					track = loaded,
+					animId = capturedId,
+					fromCapture = true,
+				}
+			end
+		end
+
+		if not trackCache[weapon] and not searchedWeapons[weapon] then
+			searchedWeapons[weapon] = true
+
+			local animId = findAnimIdInConfig(cfg, 0) or findAnimIdInHierarchy(character, weapon)
+			local track = animId and loadTrackFromId(animator, animId) or nil
+
+			if not track then
+				local gcTrack = findTrackInGc(weapon)
+				if gcTrack then
+					local gcAnimId = gcTrack.Animation and gcTrack.Animation.AnimationId or nil
+					if gcAnimId and gcAnimId ~= "" then
+						animId = gcAnimId
+						track = loadTrackFromId(animator, gcAnimId) or gcTrack
+					else
+						track = gcTrack
+					end
+				end
+			end
+
+			if track then
+				trackCache[weapon] = {
+					track = track,
+					animId = animId or "",
+					fromCapture = false,
+				}
+			end
+		end
+
+		local entry = trackCache[weapon]
+		if not entry or not entry.track then
+			return
+		end
+
+		isPlayingAuraAnim = true
+		pcall(function()
+			if entry.track.IsPlaying then
+				entry.track:Stop(0)
+			end
+			entry.track:Play(0.03, 1, 1)
+		end)
+		isPlayingAuraAnim = false
+	end
+
 	local function stepAura()
 		if not enabled then
 			return
@@ -262,6 +580,8 @@ return function(services, tracers)
 			combatRemote:FireServer("shoot", shootOrigin, target.hitPos, target.hitInst, target.carHit)
 		end
 
+		playShootAnimation(localChar, localHum, weapon, cfg)
+
 		if tracers and type(tracers.draw) == "function" then
 			tracers.draw(target.hitPos, shootOrigin)
 		end
@@ -274,6 +594,25 @@ return function(services, tracers)
 		end
 		enabled = true
 
+		if type(services.setComputeShotHook) == "function" then
+			services.setComputeShotHook("aura_anim", {
+				priority = 40,
+				after = function()
+					lastManualShotAt = os.clock()
+				end,
+			})
+		end
+
+		if localPlayer then
+			charAddedConn = localPlayer.CharacterAdded:Connect(function(character)
+				bindAnimator(character)
+			end)
+			local currentChar = services.getCharacter()
+			if currentChar then
+				bindAnimator(currentChar)
+			end
+		end
+
 		if services.Threads then
 			services.Threads.spawnLoop("aura_shoot", "heartbeat", stepAura)
 		end
@@ -282,6 +621,14 @@ return function(services, tracers)
 	---Disable Aura Shooting.
 	function Aura.disable()
 		enabled = false
+		if type(services.setComputeShotHook) == "function" then
+			services.setComputeShotHook("aura_anim", nil)
+		end
+		if charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+		unbindAnimator()
 		if services.Threads then
 			services.Threads.stop("aura_shoot")
 		end
