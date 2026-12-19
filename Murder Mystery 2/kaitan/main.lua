@@ -82,6 +82,7 @@ local function initializeScript()
 				movement.tweenTo(coin, TWEEN_SPEED, function()
 					return not state.running or not coin.Parent
 				end)
+				task.wait()
 			else
 				task.wait(IDLE_WAIT)
 			end
