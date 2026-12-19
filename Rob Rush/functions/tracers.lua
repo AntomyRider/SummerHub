@@ -1,9 +1,9 @@
 return function(services)
 	-- Constants.
 	local TRACER_NAME = "RobRush_BulletTracer"
-	local TRACER_COLOR = Color3.fromRGB(80, 200, 255)
 	local TRACER_WIDTH = 0.14
 	local TRACER_DURATION = 0.5
+	local RAINBOW_SPEED = 0.6
 
 	-- State.
 	local Tracers = {}
@@ -40,6 +40,16 @@ return function(services)
 		return fallbackPos
 	end
 
+	local function buildRainbowSequence(baseHue)
+		return ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromHSV(baseHue % 1, 1, 1)),
+			ColorSequenceKeypoint.new(0.25, Color3.fromHSV((baseHue + 0.2) % 1, 1, 1)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromHSV((baseHue + 0.4) % 1, 1, 1)),
+			ColorSequenceKeypoint.new(0.75, Color3.fromHSV((baseHue + 0.6) % 1, 1, 1)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromHSV((baseHue + 0.8) % 1, 1, 1)),
+		})
+	end
+
 	local function spawnTracer(startPos, endPos)
 		local terrain = services.Workspace.Terrain
 		if not terrain or (endPos - startPos).Magnitude < 0.1 then
@@ -56,6 +66,8 @@ return function(services)
 		endAtt.WorldPosition = endPos
 		endAtt.Parent = terrain
 
+		local baseHue = (os.clock() * RAINBOW_SPEED) % 1
+
 		local beam = Instance.new("Beam")
 		beam.Name = TRACER_NAME
 		beam.Attachment0 = startAtt
@@ -66,7 +78,7 @@ return function(services)
 		beam.LightInfluence = 0
 		beam.Width0 = TRACER_WIDTH
 		beam.Width1 = TRACER_WIDTH
-		beam.Color = ColorSequence.new(TRACER_COLOR)
+		beam.Color = buildRainbowSequence(baseHue)
 		beam.Transparency = NumberSequence.new(0)
 		beam.Enabled = true
 		beam.Parent = startAtt
@@ -81,10 +93,12 @@ return function(services)
 		task.spawn(function()
 			local startedAt = os.clock()
 			while activeBeams[entry] do
-				local alpha = (os.clock() - startedAt) / TRACER_DURATION
+				local elapsed = os.clock() - startedAt
+				local alpha = elapsed / TRACER_DURATION
 				if alpha >= 1 then
 					break
 				end
+				beam.Color = buildRainbowSequence((baseHue + elapsed * RAINBOW_SPEED) % 1)
 				beam.Transparency = NumberSequence.new(alpha)
 				task.wait()
 			end

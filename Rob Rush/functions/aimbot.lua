@@ -6,8 +6,10 @@ return function(services)
 	local targetPart = "Head"
 	local fovRadius = 150
 	local showFov = false
+	local showLaser = false
 	local wallCheck = true
 	local fovCircle = nil
+	local laserLine = nil
 
 	local localPlayer = services.getPlayer()
 
@@ -155,18 +157,66 @@ return function(services)
 		return fovCircle
 	end
 
-	local function updateFovCircle()
-		local camera = services.Workspace.CurrentCamera
-		if not camera or not fovCircle then
-			return
+	local function ensureLaserLine()
+		if laserLine then
+			return laserLine
 		end
-		local viewport = camera.ViewportSize
-		fovCircle.Position = Vector2.new(viewport.X / 2, viewport.Y / 2)
-		fovCircle.Radius = fovRadius
-		fovCircle.Visible = enabled and showFov
+		if typeof(Drawing) ~= "table" or type(Drawing.new) ~= "function" then
+			return nil
+		end
+
+		local ok, line = pcall(Drawing.new, "Line")
+		if ok and line then
+			line.Thickness = 1.5
+			line.Transparency = 0.9
+			line.Color = Color3.fromRGB(255, 80, 80)
+			line.Visible = false
+			laserLine = line
+		end
+		return laserLine
 	end
 
-	local function removeFovCircle()
+	local function updateOverlays()
+		local camera = services.Workspace.CurrentCamera
+		if not camera then
+			if fovCircle then
+				fovCircle.Visible = false
+			end
+			if laserLine then
+				laserLine.Visible = false
+			end
+			return
+		end
+
+		local viewport = camera.ViewportSize
+		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+
+		if fovCircle then
+			fovCircle.Position = center
+			fovCircle.Radius = fovRadius
+			fovCircle.Visible = enabled and showFov
+		end
+
+		if laserLine then
+			if enabled and showLaser then
+				local target = Aimbot.getClosestTarget()
+				if target then
+					local aimPos = target.hitPos or target.part.Position
+					local screenPos, onScreen = camera:WorldToViewportPoint(aimPos)
+					if onScreen and screenPos.Z > 0 then
+						laserLine.From = center
+						laserLine.To = Vector2.new(screenPos.X, screenPos.Y)
+						laserLine.Color = Color3.fromHSV((os.clock() * 0.6) % 1, 1, 1)
+						laserLine.Visible = true
+						return
+					end
+				end
+			end
+			laserLine.Visible = false
+		end
+	end
+
+	local function removeOverlays()
 		if services.Threads then
 			services.Threads.stop("aimbot_fov")
 		end
@@ -176,26 +226,41 @@ return function(services)
 			end)
 			fovCircle = nil
 		end
+		if laserLine then
+			pcall(function()
+				laserLine:Remove()
+			end)
+			laserLine = nil
+		end
 	end
 
 	local function syncRenderLoop()
-		if not enabled or not showFov then
-			if fovCircle then
-				fovCircle.Visible = false
-			end
+		local needFov = enabled and showFov
+		local needLaser = enabled and showLaser
+
+		if not needFov and fovCircle then
+			fovCircle.Visible = false
+		end
+		if not needLaser and laserLine then
+			laserLine.Visible = false
+		end
+
+		if not needFov and not needLaser then
 			if services.Threads then
 				services.Threads.stop("aimbot_fov")
 			end
 			return
 		end
 
-		local circle = ensureFovCircle()
-		if not circle then
-			return
+		if needFov then
+			ensureFovCircle()
+		end
+		if needLaser then
+			ensureLaserLine()
 		end
 
 		if services.Threads then
-			services.Threads.spawnLoop("aimbot_fov", "render", updateFovCircle)
+			services.Threads.spawnLoop("aimbot_fov", "render", updateOverlays)
 		end
 	end
 
@@ -374,6 +439,12 @@ return function(services)
 		syncRenderLoop()
 	end
 
+	---Toggle center-screen laser line pointing to the current target.
+	function Aimbot.setShowLaser(state)
+		showLaser = state == true
+		syncRenderLoop()
+	end
+
 	---Wall check is enforced hard-on for reliable visibility checks.
 	function Aimbot.setWallCheck(_)
 		wallCheck = true
@@ -382,7 +453,7 @@ return function(services)
 	---Clean up all hooks and Drawing objects.
 	function Aimbot.destroy()
 		Aimbot.disable()
-		removeFovCircle()
+		removeOverlays()
 	end
 
 	return Aimbot

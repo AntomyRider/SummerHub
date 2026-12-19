@@ -28,6 +28,7 @@ return function(services)
 		aimTargetPart = "Head",
 		showFov = false,
 		showTarget = false,
+		showLaser = false,
 		fovRadius = 150,
 		auraShooting = false,
 		auraRange = 80,

@@ -100,6 +100,20 @@ return function(window, aimbot, aura, targetHud, config)
 		end,
 	})
 
+	local showLaser = aimbotSection:addToggle("showLaser", {
+		title = "Show Laser",
+		description = "Draw a laser line from screen center pointing to the locked target.",
+		default = getCfg("showLaser", false),
+		callback = function(state)
+			if config then
+				config.save("showLaser", state)
+			end
+			if aimbot and type(aimbot.setShowLaser) == "function" then
+				aimbot.setShowLaser(state)
+			end
+		end,
+	})
+
 	local fovRadius = aimbotSection:addSlider("fovRadius", {
 		title = "FOV Radius",
 		description = "Maximum pixel distance from screen center to lock targets.",
@@ -179,6 +193,7 @@ return function(window, aimbot, aura, targetHud, config)
 			aimTargetPart = aimTargetPart,
 			showFov = showFov,
 			showTarget = showTarget,
+			showLaser = showLaser,
 			fovRadius = fovRadius,
 			auraShooting = auraShooting,
 			auraRange = auraRange,

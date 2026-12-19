@@ -5,6 +5,8 @@ return function(services)
 	local FORCE_CLAMP_THRESHOLD = -45
 	local GROUND_RAY_DISTANCE = 14
 	local SAFE_DROP_HEIGHT = 1e9
+	local SAFE_EXIT_SPEED_THRESHOLD = 12
+	local SAFE_EXIT_BRAKE_FRAMES = 3
 
 	-- State.
 	local NoFallDamage = {}
@@ -16,8 +18,112 @@ return function(services)
 	local origFallSafeDrop = nil
 	local hasOrigFallSafeDrop = false
 	local suppressedFallConns = {}
+	local exitHookInstalled = false
+	local oldNamecall = nil
+	local isExitingSafely = false
 
 	local localPlayer = services.getPlayer()
+
+	local function getCurrentCar()
+		local humanoid = services.getHumanoid()
+		local seat = humanoid and humanoid.SeatPart or nil
+		if not seat or not seat:IsA("BasePart") then
+			return nil, nil, nil
+		end
+
+		local car = seat.Parent
+		if not car or not car:IsA("Model") then
+			return nil, nil, nil
+		end
+
+		local chassis = car:FindFirstChild("Chassis") or car.PrimaryPart or seat
+		if not chassis or not chassis:IsA("BasePart") then
+			return nil, nil, nil
+		end
+
+		return car, chassis, humanoid
+	end
+
+	-- Brake the car to zero velocity across a few Heartbeat frames before sending leave.
+	local function performSafeExit(remote, args)
+		if isExitingSafely then
+			return
+		end
+		isExitingSafely = true
+
+		local _, chassis, humanoid = getCurrentCar()
+		if chassis then
+			local flyVel = chassis:FindFirstChild("RobRush_VehicleFly_Vel")
+			for _ = 1, SAFE_EXIT_BRAKE_FRAMES do
+				if flyVel and flyVel:IsA("LinearVelocity") then
+					flyVel.VectorVelocity = Vector3.zero
+				end
+				chassis.AssemblyLinearVelocity = Vector3.zero
+				chassis.AssemblyAngularVelocity = Vector3.zero
+				if services.RunService then
+					services.RunService.Heartbeat:Wait()
+				else
+					task.wait()
+				end
+			end
+		end
+
+		pcall(remote.FireServer, remote, table.unpack(args))
+
+		local hrp = services.getRootPart()
+		if hrp and humanoid then
+			local deadline = os.clock() + 0.5
+			while os.clock() < deadline and humanoid.SeatPart ~= nil do
+				if services.RunService then
+					services.RunService.Heartbeat:Wait()
+				else
+					task.wait()
+				end
+			end
+			if hrp.Parent then
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+
+		isExitingSafely = false
+	end
+
+	local function ensureExitHook()
+		if exitHookInstalled or type(hookmetamethod) ~= "function" then
+			return
+		end
+		local getMethodFn = (type(getnamecallmethod) == "function") and getnamecallmethod or nil
+		if not getMethodFn then
+			return
+		end
+		exitHookInstalled = true
+
+		local checkCallerFn = (type(checkcaller) == "function") and checkcaller or function()
+			return false
+		end
+
+		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+			if enabled and not isExitingSafely and not checkCallerFn() then
+				local method = getMethodFn()
+				if method == "FireServer" and typeof(self) == "Instance" then
+					local name = self.Name
+					if name == "CarExtra" or name == "CarAction" then
+						local args = { ... }
+						if args[1] == "leave" then
+							local _, chassis = getCurrentCar()
+							if chassis and chassis.AssemblyLinearVelocity.Magnitude > SAFE_EXIT_SPEED_THRESHOLD then
+								task.spawn(performSafeExit, self, args)
+								return nil
+							end
+						end
+					end
+				end
+			end
+
+			return oldNamecall(self, ...)
+		end)
+	end
 
 	local function suppressFallClientHeartbeat()
 		if type(getconnections) ~= "function" then
@@ -135,6 +241,7 @@ return function(services)
 		end
 
 		suppressFallClientHeartbeat()
+		ensureExitHook()
 
 		if localPlayer then
 			charAddedConn = localPlayer.CharacterAdded:Connect(function(character)
