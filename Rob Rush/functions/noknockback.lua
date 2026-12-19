@@ -47,8 +47,6 @@ return function(services)
 			return
 		end
 
-		removeExternalMovers(character)
-
 		local vel = hrp.AssemblyLinearVelocity
 		local horiz = Vector3.new(vel.X, 0, vel.Z)
 		local baseSpeed = math.max(humanoid.WalkSpeed, MIN_BASE_SPEED)
@@ -93,6 +91,12 @@ return function(services)
 		end
 		enabled = true
 
+		if type(services.setCharacterEventFilter) == "function" then
+			services.setCharacterEventFilter("no_knockback", function(action)
+				return action == "push"
+			end)
+		end
+
 		if localPlayer then
 			charAddedConn = localPlayer.CharacterAdded:Connect(function(character)
 				bindCharacter(character)
@@ -111,6 +115,10 @@ return function(services)
 	---Disable No Knockback and clean up connections.
 	function NoKnockback.disable()
 		enabled = false
+
+		if type(services.setCharacterEventFilter) == "function" then
+			services.setCharacterEventFilter("no_knockback", nil)
+		end
 
 		if services.Threads then
 			services.Threads.stop("no_knockback")

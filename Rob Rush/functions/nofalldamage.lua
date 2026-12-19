@@ -4,15 +4,50 @@ return function(services)
 	local MAX_SAFE_FALL_VELOCITY = -32
 	local FORCE_CLAMP_THRESHOLD = -45
 	local GROUND_RAY_DISTANCE = 14
+	local SAFE_DROP_HEIGHT = 1e9
 
 	-- State.
 	local NoFallDamage = {}
 	local enabled = false
 	local charAddedConn = nil
 	local stateConn = nil
+	local fallAttrConn = nil
 	local boundHumanoid = nil
+	local origFallSafeDrop = nil
+	local hasOrigFallSafeDrop = false
+	local suppressedFallConns = {}
 
 	local localPlayer = services.getPlayer()
+
+	local function suppressFallClientHeartbeat()
+		if type(getconnections) ~= "function" then
+			return
+		end
+		local ok, conns = pcall(getconnections, services.RunService.Heartbeat)
+		if not ok or type(conns) ~= "table" then
+			return
+		end
+		for _, conn in ipairs(conns) do
+			local fn = conn.Function
+			if conn.Enabled and type(fn) == "function" and type(conn.Disable) == "function" then
+				local src = debug.info(fn, "s")
+				if type(src) == "string" and string.find(src, "FallClient", 1, true) then
+					if pcall(conn.Disable, conn) then
+						table.insert(suppressedFallConns, conn)
+					end
+				end
+			end
+		end
+	end
+
+	local function restoreFallClientHeartbeat()
+		for _, conn in ipairs(suppressedFallConns) do
+			if conn and type(conn.Enable) == "function" then
+				pcall(conn.Enable, conn)
+			end
+		end
+		table.clear(suppressedFallConns)
+	end
 
 	local function hasGroundBelow(character, hrp)
 		local params = RaycastParams.new()
@@ -78,12 +113,28 @@ return function(services)
 		end)
 	end
 
-	---Enable No Fall Damage by clamping terminal vertical velocity before landing.
+	---Enable No Fall Damage by suppressing FallClient and clamping terminal vertical velocity.
 	function NoFallDamage.enable()
 		if enabled then
 			return
 		end
 		enabled = true
+
+		local charFolder = services.getCharacterFolder and services.getCharacterFolder() or nil
+		if charFolder then
+			if not hasOrigFallSafeDrop then
+				origFallSafeDrop = charFolder:GetAttribute("FallSafeDrop")
+				hasOrigFallSafeDrop = true
+			end
+			pcall(charFolder.SetAttribute, charFolder, "FallSafeDrop", SAFE_DROP_HEIGHT)
+			fallAttrConn = charFolder:GetAttributeChangedSignal("FallSafeDrop"):Connect(function()
+				if enabled and charFolder:GetAttribute("FallSafeDrop") ~= SAFE_DROP_HEIGHT then
+					pcall(charFolder.SetAttribute, charFolder, "FallSafeDrop", SAFE_DROP_HEIGHT)
+				end
+			end)
+		end
+
+		suppressFallClientHeartbeat()
 
 		if localPlayer then
 			charAddedConn = localPlayer.CharacterAdded:Connect(function(character)
@@ -107,6 +158,20 @@ return function(services)
 		if services.Threads then
 			services.Threads.stop("no_fall_damage")
 		end
+		if fallAttrConn then
+			fallAttrConn:Disconnect()
+			fallAttrConn = nil
+		end
+
+		local charFolder = services.getCharacterFolder and services.getCharacterFolder() or nil
+		if charFolder and hasOrigFallSafeDrop then
+			pcall(charFolder.SetAttribute, charFolder, "FallSafeDrop", origFallSafeDrop)
+			origFallSafeDrop = nil
+			hasOrigFallSafeDrop = false
+		end
+
+		restoreFallClientHeartbeat()
+
 		if charAddedConn then
 			charAddedConn:Disconnect()
 			charAddedConn = nil

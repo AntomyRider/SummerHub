@@ -24,6 +24,13 @@ return function(services)
 		"blind",
 		"dizzy",
 	}
+	local COLLAPSE_ANIM_IDS = {
+		["92884452310069"] = true, -- Man_Knock_Car_Fall
+		["103611557469479"] = true, -- Man_Falling_Forward
+		["112199398182860"] = true, -- Man_Falling_B
+		["131431128120533"] = true, -- Man_Falling_ToKnock_F
+		["104268151673237"] = true, -- Man_Falling_ToKnock_B
+	}
 
 	-- State.
 	local NoStun = {}
@@ -106,6 +113,26 @@ return function(services)
 		end
 	end
 
+	-- Stop active Rob Rush collapse/fall animations if one started before enabling.
+	local function stopCollapseTracks(humanoid)
+		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator") or nil
+		if not animator then
+			return
+		end
+		local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+		if not ok or type(tracks) ~= "table" then
+			return
+		end
+		for _, track in ipairs(tracks) do
+			local anim = track and track.Animation
+			local animId = anim and tostring(anim.AnimationId) or ""
+			local numericId = string.match(animId, "%d+")
+			if numericId and COLLAPSE_ANIM_IDS[numericId] then
+				pcall(track.Stop, track, 0)
+			end
+		end
+	end
+
 	local function enforceNoStun()
 		if not enabled then
 			return
@@ -126,6 +153,8 @@ return function(services)
 		end
 
 		setStunStatesEnabled(humanoid, false)
+		pcall(humanoid.SetStateEnabled, humanoid, Enum.HumanoidStateType.Jumping, true)
+		stopCollapseTracks(humanoid)
 
 		local currentState = humanoid:GetState()
 		if isBlockedState(currentState) then
@@ -153,8 +182,6 @@ return function(services)
 		if hrp and hrp:IsA("BasePart") and hrp.Anchored then
 			hrp.Anchored = false
 		end
-
-		fixRagdollJoints(character)
 	end
 
 	local function clearCharConnections()
@@ -180,6 +207,7 @@ return function(services)
 		boundHumanoid = humanoid
 
 		setStunStatesEnabled(humanoid, false)
+		fixRagdollJoints(character)
 
 		table.insert(charConnections, humanoid.StateChanged:Connect(function(_, newState)
 			if not enabled or humanoid.SeatPart ~= nil then
@@ -215,6 +243,23 @@ return function(services)
 		end
 		enabled = true
 
+		if type(services.setCharacterEventFilter) == "function" then
+			services.setCharacterEventFilter("no_stun", function(action, _, lethal)
+				if action == "launch" or action == "knockcar" or action == "arrestfall" then
+					if action == "launch" and lethal ~= true then
+						local charEvent = services.getCharacterEvent and services.getCharacterEvent() or nil
+						if charEvent then
+							task.defer(function()
+								pcall(charEvent.FireServer, charEvent, "up")
+							end)
+						end
+					end
+					return true
+				end
+				return false
+			end)
+		end
+
 		if localPlayer then
 			table.insert(connections, localPlayer.AttributeChanged:Connect(function(attrName)
 				if enabled and isCcAttribute(attrName) and localPlayer:GetAttribute(attrName) ~= nil then
@@ -240,6 +285,10 @@ return function(services)
 	---Disable No Stun and restore humanoid states and connections.
 	function NoStun.disable()
 		enabled = false
+
+		if type(services.setCharacterEventFilter) == "function" then
+			services.setCharacterEventFilter("no_stun", nil)
+		end
 
 		if services.Threads then
 			services.Threads.stop("no_stun")

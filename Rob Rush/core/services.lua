@@ -36,10 +36,16 @@ local weaponConfigCache = nil
 local lootCache = nil
 local inventoryRemoteCache = nil
 local combatRemoteCache = nil
+local characterFolderCache = nil
+local characterEventCache = nil
 local carHitCache = nil
 local computeShotHooks = {}
 local origComputeShot = nil
 local shotTargetListener = nil
+local characterEventFilters = {}
+local suppressedCharacterConns = {}
+local characterEventProxyConn = nil
+local characterEventRespawnConn = nil
 
 ---Return the RobRushCharacter.CarHit module table if available.
 function Services.getCarHit()
@@ -134,6 +140,135 @@ function Services.getCombatRemote()
 	end
 
 	return nil
+end
+
+---Return the ReplicatedStorage.RobRushCharacter folder if available.
+function Services.getCharacterFolder()
+	if characterFolderCache and characterFolderCache.Parent then
+		return characterFolderCache
+	end
+
+	local charFolder = replicatedStorage:WaitForChild("RobRushCharacter", 10)
+	if charFolder then
+		characterFolderCache = charFolder
+		return charFolder
+	end
+
+	return nil
+end
+
+---Return the RobRushCharacter.CharacterEvent RemoteEvent if available.
+function Services.getCharacterEvent()
+	if characterEventCache and characterEventCache.Parent then
+		return characterEventCache
+	end
+
+	local charFolder = Services.getCharacterFolder()
+	local remote = charFolder and charFolder:WaitForChild("CharacterEvent", 10) or nil
+	if remote and remote:IsA("RemoteEvent") then
+		characterEventCache = remote
+		return remote
+	end
+
+	return nil
+end
+
+local function restoreSuppressedCharacterConns()
+	for _, entry in ipairs(suppressedCharacterConns) do
+		if entry.conn and type(entry.conn.Enable) == "function" then
+			pcall(entry.conn.Enable, entry.conn)
+		end
+	end
+	table.clear(suppressedCharacterConns)
+end
+
+local function suppressAnimateCharacterConns(remote)
+	if not remote or type(getconnections) ~= "function" then
+		return
+	end
+
+	local ok, conns = pcall(getconnections, remote.OnClientEvent)
+	if not ok or type(conns) ~= "table" then
+		return
+	end
+
+	for _, conn in ipairs(conns) do
+		local fn = conn.Function
+		if conn.Enabled and type(fn) == "function" and type(conn.Disable) == "function" then
+			local src = debug.info(fn, "s")
+			if type(src) == "string" and string.find(src, "Animate", 1, true) then
+				if pcall(conn.Disable, conn) then
+					table.insert(suppressedCharacterConns, {
+						conn = conn,
+						fn = fn,
+					})
+				end
+			end
+		end
+	end
+end
+
+local function onCharacterEventProxy(...)
+	for _, filterFn in pairs(characterEventFilters) do
+		if type(filterFn) == "function" then
+			local ok, shouldBlock = pcall(filterFn, ...)
+			if ok and shouldBlock == true then
+				return
+			end
+		end
+	end
+
+	for _, entry in ipairs(suppressedCharacterConns) do
+		if type(entry.fn) == "function" then
+			pcall(entry.fn, ...)
+		end
+	end
+end
+
+---Register or unregister a CharacterEvent.OnClientEvent filter for Animate.
+function Services.setCharacterEventFilter(id, filterFn)
+	characterEventFilters[id] = (type(filterFn) == "function") and filterFn or nil
+
+	local hasFilters = next(characterEventFilters) ~= nil
+	local remote = Services.getCharacterEvent()
+
+	if not hasFilters then
+		if characterEventProxyConn then
+			characterEventProxyConn:Disconnect()
+			characterEventProxyConn = nil
+		end
+		if characterEventRespawnConn then
+			characterEventRespawnConn:Disconnect()
+			characterEventRespawnConn = nil
+		end
+		restoreSuppressedCharacterConns()
+		return
+	end
+
+	if not remote then
+		return
+	end
+
+	suppressAnimateCharacterConns(remote)
+
+	if not characterEventProxyConn then
+		characterEventProxyConn = remote.OnClientEvent:Connect(onCharacterEventProxy)
+	end
+
+	if not characterEventRespawnConn and localPlayer then
+		characterEventRespawnConn = localPlayer.CharacterAdded:Connect(function()
+			task.delay(0.6, function()
+				if next(characterEventFilters) ~= nil then
+					suppressAnimateCharacterConns(Services.getCharacterEvent())
+				end
+			end)
+			task.delay(2, function()
+				if next(characterEventFilters) ~= nil then
+					suppressAnimateCharacterConns(Services.getCharacterEvent())
+				end
+			end)
+		end)
+	end
 end
 
 ---Register or clear a callback invoked when a shot targets a player.
